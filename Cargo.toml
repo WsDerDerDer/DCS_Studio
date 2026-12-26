@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/novel-core",
+    "crates/novel-agent",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+schemars = { version = "0.8", features = ["derive"] }
+thiserror = "2.0"
+tokio = { version = "1.42", features = ["rt-multi-thread", "macros", "sync", "time"] }
+uuid = { version = "1.11", features = ["v4", "v7", "serde"] }
+sha2 = "0.10"
+hex = "0.4"
+unicode-normalization = "0.1"
+rusqlite = { version = "0.32", features = ["bundled", "modern_sqlite"] }
+zstd = "0.13"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+eventsource-stream = "0.2"
+futures-util = "0.3"
+jsonschema = "0.26"
+regex = "1.11"
+tracing = "0.1"
+aho-corasick = "1.1"

@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_draft:
+        description: "Publish as a Draft Release for review before notifying updater clients"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    name: Build & Release (${{ matrix.platform }}${{ matrix.target != '' && format(' / {0}', matrix.target) || '' }})
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin
+            target: aarch64-apple-darwin
+          - platform: macos-latest
+            args: --target x86_64-apple-darwin
+            target: x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            args: ""
+            target: ""
+          - platform: windows-latest
+            args: ""
+            target: ""
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri v2 system dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Validate updater configuration & signing secrets
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const confPath = "src-tauri/tauri.conf.json";
+            const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
+            const updater = conf.plugins && conf.plugins.updater ? conf.plugins.updater : {};
+            const endpoints = Array.isArray(updater.endpoints) ? updater.endpoints : [];
+            const pubkey = updater.pubkey || "";
+            const hasPlaceholderEndpoint = endpoints.some((u) => typeof u === "string" && u.includes("OWNER/REPO"));
+            const hasPlaceholderPubkey = pubkey === "REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY" || pubkey.trim() === "";
+
+            if (hasPlaceholderEndpoint) {
+              console.warn("::warning::src-tauri/tauri.conf.json plugins.updater.endpoints still contains OWNER/REPO. Run: node scripts/configure_updater.mjs --repo <owner/repo>");
+            }
+            if (hasPlaceholderPubkey) {
+              console.warn("::warning::src-tauri/tauri.conf.json plugins.updater.pubkey is still REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY. Run: node scripts/configure_updater.mjs --pubkey <pubkey_or_path>");
+            }
+            if (!process.env.TAURI_SIGNING_PRIVATE_KEY || process.env.TAURI_SIGNING_PRIVATE_KEY.trim() === "") {
+              console.error("::error::Missing GitHub Secret TAURI_SIGNING_PRIVATE_KEY. Please configure TAURI_SIGNING_PRIVATE_KEY (and optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD) in repository Settings -> Secrets and variables -> Actions before running a signed release.");
+              process.exit(1);
+            }
+          '
+
+      - name: Generate full icon set and temporarily enable in tauri.conf.json
+        shell: bash
+        run: |
+          npx @tauri-apps/cli icon src-tauri/icons/icon.png
+          node -e '
+            const fs = require("fs");
+            const confPath = "src-tauri/tauri.conf.json";
+            const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
+            conf.bundle = conf.bundle || {};
+            conf.bundle.icon = [
+              "icons/32x32.png",
+              "icons/128x128.png",
+              "icons/128x128@2x.png",
+              "icons/icon.icns",
+              "icons/icon.ico"
+            ];
+            fs.writeFileSync(confPath, JSON.stringify(conf, null, 2) + "\n", "utf8");
+          '
+
+      - name: Build and publish Tauri release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "Director-Crew Studio v__VERSION__"
+          releaseBody: "See the assets to download this version and install. Signed updater artifacts (`.sig` and `latest.json`) are attached automatically."
+          releaseDraft: ${{ github.event.inputs.release_draft != 'false' }}
+          prerelease: false
+          args: ${{ matrix.args }}

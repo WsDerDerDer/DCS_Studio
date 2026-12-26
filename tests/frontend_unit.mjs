@@ -1,0 +1,729 @@
+/**
+ * DCS Studio Sprint 1 (v1.0-alpha) — Frontend Unit Verification Suite
+ * Run: `node tests/frontend_unit.mjs`
+ *
+ * Covers:
+ * 1. Canonicalization (\u200B / \uFEFF strip, NFC, CRLF/CR -> LF, trim line-end spaces/tabs)
+ *    aligned 100% with `crates/novel-core/src/canonical.rs`.
+ * 2. Unicode Code Point [start_cp, end_cp) <-> UTF-16 code unit bidirectional mapping
+ *    (Emoji 🔥 + CJK Ext-B 𠀀 surrogate pairs; returns null if split inside surrogate pair).
+ * 3. `pendingCommandQueue` IME hard-lock + rAF + 40ms settle + secondary hash check
+ *    (mismatch safely discarded and callback marks hunk as STALE).
+ * 4. Beat boundary guardrail (blocks implicit Backspace/Delete/Ctrl+A merges; allows
+ *    explicit splitBeat/mergeBeat), per-beat_id History buckets, and >15,000 char
+ *    non-blocking soft split advisory (virtualUnmount === false).
+ * 5. `frictionStore` 3-tier mode rules + `FACT_DRIFT_BLOCKED` hard lock blocking
+ *    one-click Accept All (`Cmd/Ctrl+Enter`) even in `Flow` mode.
+ */
+
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+
+// --- 1. Canonicalization & Unicode mapping (mirrors src/editor/imeQueue.ts) ---
+function canonicalize(input) {
+  const cleaned = input.replace(/[\u200B\uFEFF]/g, "");
+  const nfc = cleaned.normalize("NFC");
+  const lf = nfc.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  return lf
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/, ""))
+    .join("\n");
+}
+
+async function sha256Hex(canonicalText) {
+  const data = new TextEncoder().encode(canonicalText);
+  const digest = await webcrypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function cpToUtf16Unit(s, targetCp) {
+  if (!Number.isInteger(targetCp) || targetCp < 0) return null;
+  let utf16Units = 0;
+  let cpIdx = 0;
+  while (utf16Units < s.length) {
+    if (cpIdx === targetCp) return utf16Units;
+    const codePoint = s.codePointAt(utf16Units);
+    utf16Units += codePoint > 0xffff ? 2 : 1;
+    cpIdx += 1;
+  }
+  return cpIdx === targetCp ? utf16Units : null;
+}
+
+function utf16UnitToCp(s, targetUtf16) {
+  if (!Number.isInteger(targetUtf16) || targetUtf16 < 0) return null;
+  let utf16Units = 0;
+  let cpIdx = 0;
+  while (utf16Units < s.length) {
+    if (utf16Units === targetUtf16) return cpIdx;
+    if (utf16Units > targetUtf16) return null;
+    const codePoint = s.codePointAt(utf16Units);
+    utf16Units += codePoint > 0xffff ? 2 : 1;
+    cpIdx += 1;
+  }
+  return utf16Units === targetUtf16 ? cpIdx : null;
+}
+
+function cpRangeToUtf16Range(s, startCp, endCp) {
+  if (startCp > endCp || startCp < 0) return null;
+  const start = cpToUtf16Unit(s, startCp);
+  const end = cpToUtf16Unit(s, endCp);
+  if (start === null || end === null) return null;
+  return [start, end];
+}
+
+function utf16RangeToCpRange(s, startUtf16, endUtf16) {
+  if (startUtf16 > endUtf16 || startUtf16 < 0) return null;
+  const start = utf16UnitToCp(s, startUtf16);
+  const end = utf16UnitToCp(s, endUtf16);
+  if (start === null || end === null) return null;
+  return [start, end];
+}
+
+// --- 2. pendingCommandQueue (mirrors src/editor/imeQueue.ts) ---
+class ImeCommandQueue {
+  constructor(options) {
+    this.isComposingState = false;
+    this.queue = [];
+    this.rafId = null;
+    this.timerId = null;
+    this.getCurrentHash = options.getCurrentHash;
+    this.isViewComposing = options.isViewComposing ?? (() => false);
+    this.onExecute = options.onExecute;
+    this.onStale = options.onStale;
+    this.settleDelayMs = options.settleDelayMs ?? 40;
+    this.scheduleRaf = options.scheduleRaf ?? ((cb) => setTimeout(cb, 0));
+    this.cancelRaf = options.cancelRaf ?? ((id) => clearTimeout(id));
+    this.scheduleTimeout = options.scheduleTimeout ?? ((cb, ms) => setTimeout(cb, ms));
+    this.cancelTimeout = options.cancelTimeout ?? ((id) => clearTimeout(id));
+  }
+  get isComposing() {
+    return this.isComposingState || this.isViewComposing();
+  }
+  onCompositionStart() {
+    this.isComposingState = true;
+    this.cancelPendingDrain();
+  }
+  onCompositionEnd() {
+    this.isComposingState = false;
+    this.scheduleDrain();
+  }
+  enqueue(cmd) {
+    if (this.isComposing || this.queue.length > 0 || this.rafId !== null || this.timerId !== null) {
+      this.queue.push(cmd);
+      if (!this.isComposing) this.scheduleDrain();
+      return true;
+    }
+    const actualHash = this.getCurrentHash(cmd.beat_id);
+    if (actualHash !== cmd.expected_content_hash) {
+      this.onStale(cmd.beat_id, cmd, actualHash);
+      return false;
+    }
+    this.onExecute(cmd);
+    return false;
+  }
+  drain() {
+    let executed = 0;
+    let stale = 0;
+    if (this.isComposing) return { executed, stale };
+    while (this.queue.length > 0) {
+      if (this.isComposing) break;
+      const cmd = this.queue.shift();
+      const actualHash = this.getCurrentHash(cmd.beat_id);
+      if (actualHash !== cmd.expected_content_hash) {
+        this.onStale(cmd.beat_id, cmd, actualHash);
+        stale += 1;
+      } else {
+        this.onExecute(cmd);
+        executed += 1;
+      }
+    }
+    return { executed, stale };
+  }
+  scheduleDrain() {
+    this.cancelPendingDrain();
+    if (this.queue.length === 0) return;
+    this.rafId = this.scheduleRaf(() => {
+      this.rafId = null;
+      if (this.isComposing) return;
+      this.timerId = this.scheduleTimeout(() => {
+        this.timerId = null;
+        this.drain();
+      }, this.settleDelayMs);
+    });
+  }
+  cancelPendingDrain() {
+    if (this.rafId !== null) {
+      this.cancelRaf(this.rafId);
+      this.rafId = null;
+    }
+    if (this.timerId !== null) {
+      this.cancelTimeout(this.timerId);
+      this.timerId = null;
+    }
+  }
+}
+
+// --- 3. Beat guardrail & History (mirrors src/editor/beatSchema.ts) ---
+function validateBeatBoundaryGuardrail(prevBeatIds, nextBeatIds, isExplicitCommand) {
+  if (isExplicitCommand) return { allowed: true };
+  if (prevBeatIds.length !== nextBeatIds.length) {
+    return {
+      allowed: false,
+      reason: "BLOCKED_IMPLICIT_BEAT_BOUNDARY_CHANGE: use explicit splitBeat/mergeBeat",
+    };
+  }
+  for (let i = 0; i < prevBeatIds.length; i++) {
+    if (prevBeatIds[i] !== nextBeatIds[i]) {
+      return { allowed: false, reason: `BLOCKED_BEAT_ID_MUTATION at index ${i}` };
+    }
+  }
+  return { allowed: true };
+}
+
+function getSoftSplitAdvisory(totalChars) {
+  const threshold = 15_000;
+  return {
+    shouldShow: totalChars > threshold,
+    virtualUnmount: false,
+  };
+}
+
+class BeatHistoryManager {
+  constructor() {
+    this.undoStacks = new Map();
+    this.redoStacks = new Map();
+  }
+  push(beatId, entry) {
+    const stack = this.undoStacks.get(beatId) ?? [];
+    stack.push(entry);
+    this.undoStacks.set(beatId, stack);
+    this.redoStacks.set(beatId, []);
+  }
+  undo(beatId, current) {
+    const stack = this.undoStacks.get(beatId);
+    if (!stack || stack.length === 0) return null;
+    const prev = stack.pop();
+    const redo = this.redoStacks.get(beatId) ?? [];
+    redo.push(current);
+    this.redoStacks.set(beatId, redo);
+    return prev;
+  }
+}
+
+// --- 4. FrictionStore eligibility (mirrors src/store/frictionStore.ts) ---
+const ALLOW_ACCEPT_ALL = { Flow: true, Balanced: true, Strict: false };
+
+function computeAcceptAllEligibility(mode, hunks) {
+  const staged = hunks.filter((h) => h.hunk_status === "STAGED");
+  const blocked = staged.filter((h) => h.guard_flags.includes("FACT_DRIFT_BLOCKED"));
+  if (blocked.length > 0) {
+    return { allowed: false, blockedCount: blocked.length, reason: "FACT_DRIFT_BLOCKED" };
+  }
+  if (staged.length === 0) {
+    return { allowed: false, blockedCount: 0, reason: "NO_STAGED_HUNKS" };
+  }
+  if (!ALLOW_ACCEPT_ALL[mode]) {
+    return { allowed: false, blockedCount: 0, reason: "STRICT_MODE_REQUIRES_PER_HUNK" };
+  }
+  return { allowed: true, blockedCount: 0 };
+}
+
+// =========================================================================
+// Run assertions
+// =========================================================================
+let passed = 0;
+async function test(name, fn) {
+  await fn();
+  passed += 1;
+  console.log(`PASS [${passed}] ${name}`);
+}
+
+await test("canonicalize strips \\u200B/\\uFEFF, applies NFC, normalizes LF, trims trailing spaces", async () => {
+  const raw = "\uFEFF林渊拔出\u200B玄铁剑   \r\n剑气如虹\t\r";
+  const canon = canonicalize(raw);
+  assert.equal(canon, "林渊拔出玄铁剑\n剑气如虹\n");
+  const hash = await sha256Hex(canon);
+  assert.equal(hash.length, 64);
+
+  // NFD combining acute accent normalizes to NFC é
+  assert.equal(canonicalize("e\u0301"), "é");
+});
+
+await test("Unicode code point <-> UTF-16 mapping handles Emoji 🔥 and CJK Ext-B 𠀀 surrogate pairs", async () => {
+  const s = "剑🔥𠀀气";
+  assert.equal(cpToUtf16Unit(s, 0), 0);
+  assert.equal(cpToUtf16Unit(s, 1), 1);
+  assert.equal(cpToUtf16Unit(s, 2), 3); // after 🔥 (2 UTF-16 units)
+  assert.equal(cpToUtf16Unit(s, 3), 5); // after 𠀀 (2 UTF-16 units)
+  assert.equal(cpToUtf16Unit(s, 4), 6); // end
+
+  assert.equal(utf16UnitToCp(s, 3), 2);
+  assert.equal(utf16UnitToCp(s, 2), null); // inside 🔥 surrogate pair
+  assert.equal(utf16UnitToCp(s, 4), null); // inside 𠀀 surrogate pair
+
+  const [u0, u1] = cpRangeToUtf16Range(s, 1, 3);
+  assert.equal(s.slice(u0, u1), "🔥𠀀");
+  assert.deepEqual(utf16RangeToCpRange(s, 1, 5), [1, 3]);
+  assert.equal(utf16RangeToCpRange(s, 2, 5), null);
+});
+
+await test("pendingCommandQueue queues during IME, waits rAF+40ms, discards mismatched hash as STALE", async () => {
+  const hashes = new Map([
+    ["beat-1", "hash_v1"],
+    ["beat-2", "hash_ok"],
+  ]);
+  const executed = [];
+  const staleMarked = [];
+  let rafCallback = null;
+  let timerCallback = null;
+  let recordedDelay = null;
+
+  const q = new ImeCommandQueue({
+    getCurrentHash: (id) => hashes.get(id),
+    settleDelayMs: 40,
+    onExecute: (cmd) => executed.push(cmd),
+    onStale: (beatId) => staleMarked.push(beatId),
+    scheduleRaf: (cb) => {
+      rafCallback = cb;
+      return 1;
+    },
+    cancelRaf: () => {
+      rafCallback = null;
+    },
+    scheduleTimeout: (cb, ms) => {
+      timerCallback = cb;
+      recordedDelay = ms;
+      return 2;
+    },
+    cancelTimeout: () => {
+      timerCallback = null;
+    },
+  });
+
+  q.onCompositionStart();
+  assert.equal(q.enqueue({ beat_id: "beat-1", expected_content_hash: "hash_v1", created_at: 1, payload: "AI_PATCH_1" }), true);
+  assert.equal(q.enqueue({ beat_id: "beat-2", expected_content_hash: "hash_ok", created_at: 2, payload: "AI_PATCH_2" }), true);
+  assert.equal(executed.length, 0);
+  assert.equal(staleMarked.length, 0);
+
+  // User finishes IME input and beat-1's content hash mutated during typing!
+  hashes.set("beat-1", "hash_v2_after_ime");
+  q.onCompositionEnd();
+  assert.ok(rafCallback, "rAF drain should be scheduled");
+  rafCallback();
+  assert.equal(recordedDelay, 40, "debounce delay should be 40ms after rAF");
+  assert.ok(timerCallback, "40ms timer should be scheduled after rAF");
+  timerCallback();
+
+  assert.deepEqual(staleMarked, ["beat-1"]);
+  assert.equal(executed.length, 1);
+  assert.equal(executed[0].beat_id, "beat-2");
+});
+
+await test("beat boundary guardrail, per-beat history bucket, and >15,000 char soft split banner", async () => {
+  assert.equal(
+    validateBeatBoundaryGuardrail(["b1", "b2"], ["b1"], false).allowed,
+    false
+  );
+  assert.equal(
+    validateBeatBoundaryGuardrail(["b1", "b2"], ["b1"], true).allowed,
+    true
+  );
+  assert.equal(
+    validateBeatBoundaryGuardrail(["b1", "b2"], ["b1", "b3"], false).allowed,
+    false
+  );
+
+  const hist = new BeatHistoryManager();
+  hist.push("b1", { content: "A1", contentHash: "h1", timestamp: 1 });
+  hist.push("b5", { content: "B1", contentHash: "h2", timestamp: 2 });
+  const undoneB5 = hist.undo("b5", { content: "B2", contentHash: "h3", timestamp: 3 });
+  assert.equal(undoneB5.content, "B1");
+  assert.equal(hist.undo("b1", { content: "A2", contentHash: "h4", timestamp: 4 }).content, "A1");
+
+  assert.equal(getSoftSplitAdvisory(15_000).shouldShow, false);
+  const adv = getSoftSplitAdvisory(15_001);
+  assert.equal(adv.shouldShow, true);
+  assert.equal(adv.virtualUnmount, false);
+});
+
+await test("FACT_DRIFT_BLOCKED globally blocks Accept All even in Flow mode", async () => {
+  const hunks = [
+    { id: "h1", beat_id: "b1", guard_flags: ["FACT_DRIFT_BLOCKED"], hunk_status: "STAGED" },
+    { id: "h2", beat_id: "b1", guard_flags: [], hunk_status: "STAGED" },
+  ];
+
+  // Even in Flow mode, FACT_DRIFT_BLOCKED MUST block Accept All
+  const flowBlocked = computeAcceptAllEligibility("Flow", hunks);
+  assert.equal(flowBlocked.allowed, false);
+  assert.equal(flowBlocked.reason, "FACT_DRIFT_BLOCKED");
+  assert.equal(flowBlocked.blockedCount, 1);
+
+  assert.equal(computeAcceptAllEligibility("Balanced", hunks).allowed, false);
+  assert.equal(computeAcceptAllEligibility("Strict", hunks).allowed, false);
+
+  // Once the blocked hunk is individually accepted/rejected by human, Flow & Balanced unlock
+  const clearedHunks = [
+    { ...hunks[0], hunk_status: "ACCEPTED" },
+    hunks[1],
+  ];
+  assert.equal(computeAcceptAllEligibility("Flow", clearedHunks).allowed, true);
+  assert.equal(computeAcceptAllEligibility("Balanced", clearedHunks).allowed, true);
+  // Strict still requires per-hunk review
+  assert.equal(computeAcceptAllEligibility("Strict", clearedHunks).allowed, false);
+});
+
+// --- 5. WorkspaceStore helpers (mirrors src/store/workspaceStore.ts) ---
+function resolveAutoContinuityMode(prevBeat, currBeat) {
+  if (!prevBeat) {
+    return { mode: currBeat.continuity_mode, autoSwitched: false, reason: null };
+  }
+  const prevPov = prevBeat.pov.trim();
+  const currPov = currBeat.pov.trim();
+  if (prevPov && currPov && prevPov !== currPov) {
+    return { mode: "POV_SWITCH", autoSwitched: true, reason: "POV_CHANGED" };
+  }
+  const prevLoc = prevBeat.location.trim();
+  const currLoc = currBeat.location.trim();
+  if (prevLoc && currLoc && prevLoc !== currLoc) {
+    return { mode: "HARD_CUT", autoSwitched: true, reason: "LOCATION_CHANGED" };
+  }
+  return { mode: currBeat.continuity_mode, autoSwitched: false, reason: null };
+}
+
+function partitionPreviewEntities(entities, beat, permanentIgnoredAliases, maxAutoCandidates = 8) {
+  const requiredSet = new Set(beat.requiredEntityIds);
+  const ignoredOnceSet = new Set(beat.ignoredOnceEntityIds);
+  const permanentSet = new Set(
+    permanentIgnoredAliases.map((a) => a.trim().toLowerCase()).filter(Boolean)
+  );
+  const haystack = `${beat.title}\n${beat.content}`.toLowerCase();
+
+  const requiredEntities = [];
+  const autoMatches = [];
+
+  for (const entity of entities) {
+    if (requiredSet.has(entity.id) || entity.is_pinned) {
+      requiredEntities.push(entity);
+      continue;
+    }
+    if (ignoredOnceSet.has(entity.id)) {
+      continue;
+    }
+    const entityNameLower = entity.name.toLowerCase();
+    const isNamePermanentlyIgnored = permanentSet.has(entityNameLower);
+    const matchesName = !isNamePermanentlyIgnored && haystack.includes(entityNameLower);
+    const matchesAlias = entity.aliases.some((a) => {
+      if (a.match_mode === "DISABLED") return false;
+      const aliasLower = a.alias.trim().toLowerCase();
+      if (!aliasLower || permanentSet.has(aliasLower)) return false;
+      return haystack.includes(aliasLower);
+    });
+    if (matchesName || matchesAlias) {
+      autoMatches.push(entity);
+    }
+  }
+
+  return {
+    requiredEntities,
+    autoCandidateEntities: autoMatches.slice(0, maxAutoCandidates),
+    totalAutoMatches: autoMatches.length,
+    overflowCount: Math.max(0, autoMatches.length - maxAutoCandidates),
+  };
+}
+
+function invalidateCommitEventsByUndo(events, beatId, txId) {
+  let invalidatedCount = 0;
+  const nextEvents = events.map((ev) => {
+    if (
+      ev.beat_id === beatId &&
+      ev.tx_id === txId &&
+      (ev.status === "PROPOSED" || ev.status === "STAGING")
+    ) {
+      invalidatedCount += 1;
+      return { ...ev, status: "INVALIDATED_BY_UNDO", selected: false };
+    }
+    return ev;
+  });
+  return { nextEvents, invalidatedCount };
+}
+
+function getChapterBubbleBadge(summary) {
+  if (summary.conflict_copy_count > 0) {
+    return { priority: "CONFLICT_COPY", label: `冲突副本 ${summary.conflict_copy_count}` };
+  }
+  if (summary.blocked_by_pin_count > 0) {
+    return { priority: "BLOCKED_BY_PIN", label: `Pin阻断 ${summary.blocked_by_pin_count}` };
+  }
+  if (summary.truncated_pending_count > 0) {
+    return { priority: "TRUNCATED_PENDING", label: `待续算 ${summary.truncated_pending_count}` };
+  }
+  if (summary.dirty_beat_count > 0) {
+    return { priority: "DIRTY", label: `脏标 ${summary.dirty_beat_count}` };
+  }
+  return { priority: "NONE", label: null };
+}
+
+await test("resolveAutoContinuityMode auto-selects HARD_CUT on location change and POV_SWITCH on POV change", async () => {
+  const prev = { location: "剑冢石窟", pov: "林渊" };
+
+  // Location changed -> HARD_CUT
+  const locRes = resolveAutoContinuityMode(prev, {
+    location: "剑冢祭坛",
+    pov: "林渊",
+    continuity_mode: "CONTINUE_SCENE",
+  });
+  assert.equal(locRes.mode, "HARD_CUT");
+  assert.equal(locRes.autoSwitched, true);
+  assert.equal(locRes.reason, "LOCATION_CHANGED");
+
+  // POV changed (even if location also changed) -> POV_SWITCH takes precedence
+  const povRes = resolveAutoContinuityMode(prev, {
+    location: "剑冢祭坛",
+    pov: "楚长老",
+    continuity_mode: "CONTINUE_SCENE",
+  });
+  assert.equal(povRes.mode, "POV_SWITCH");
+  assert.equal(povRes.autoSwitched, true);
+  assert.equal(povRes.reason, "POV_CHANGED");
+
+  // Neither changed -> keep existing continuity_mode
+  const sameRes = resolveAutoContinuityMode(prev, {
+    location: "剑冢石窟",
+    pov: "林渊",
+    continuity_mode: "SOFT_TIME_SKIP",
+  });
+  assert.equal(sameRes.mode, "SOFT_TIME_SKIP");
+  assert.equal(sameRes.autoSwitched, false);
+  assert.equal(sameRes.reason, null);
+});
+
+await test("entity preview bar splits required vs Top-8 auto candidates and honors ignoreOnce/ignorePermanently", async () => {
+  const entities = [
+    { id: "e-pin", name: "林渊", is_pinned: true, aliases: [] },
+    { id: "e-req", name: "玄铁剑", is_pinned: false, aliases: [] },
+    ...Array.from({ length: 10 }, (_, i) => ({
+      id: `e-auto-${i + 1}`,
+      name: `候选${i + 1}`,
+      is_pinned: false,
+      aliases: i === 0 ? [{ alias: "别称甲", match_mode: "EXACT_ONLY" }] : [],
+    })),
+  ];
+
+  const beat = {
+    title: "测试分镜",
+    content: entities.map((e) => e.name).join(" "),
+    requiredEntityIds: ["e-req"],
+    ignoredOnceEntityIds: ["e-auto-2"],
+  };
+
+  // Permanent ignore removes 候选3; ignoreOnce removes 候选2 -> 8 remaining from 10 auto matches
+  const res = partitionPreviewEntities(entities, beat, ["候选3"], 8);
+  assert.deepEqual(
+    res.requiredEntities.map((e) => e.id),
+    ["e-pin", "e-req"]
+  );
+  assert.equal(res.totalAutoMatches, 8);
+  assert.equal(res.autoCandidateEntities.length, 8);
+  assert.equal(res.overflowCount, 0);
+  assert.ok(!res.autoCandidateEntities.some((e) => e.id === "e-auto-2"));
+  assert.ok(!res.autoCandidateEntities.some((e) => e.name === "候选3"));
+
+  // With no ignores, Top-8 cap truncates 10 matches to 8 with overflowCount = 2
+  const fullRes = partitionPreviewEntities(
+    entities,
+    { ...beat, ignoredOnceEntityIds: [] },
+    [],
+    8
+  );
+  assert.equal(fullRes.totalAutoMatches, 10);
+  assert.equal(fullRes.autoCandidateEntities.length, 8);
+  assert.equal(fullRes.overflowCount, 2);
+});
+
+await test("Commit staging invalidates linked uncommitted PROPOSED/STAGING events on Undo", async () => {
+  const events = [
+    { id: "c1", beat_id: "b2", tx_id: "tx-002", status: "STAGING", selected: true },
+    { id: "c2", beat_id: "b2", tx_id: "tx-002", status: "PROPOSED", selected: true },
+    { id: "c3", beat_id: "b2", tx_id: "tx-001", status: "COMMITTED", selected: false },
+    { id: "c4", beat_id: "b2", tx_id: "tx-099", status: "STAGING", selected: true },
+  ];
+
+  const { nextEvents, invalidatedCount } = invalidateCommitEventsByUndo(events, "b2", "tx-002");
+  assert.equal(invalidatedCount, 2);
+  assert.equal(nextEvents.find((e) => e.id === "c1").status, "INVALIDATED_BY_UNDO");
+  assert.equal(nextEvents.find((e) => e.id === "c1").selected, false);
+  assert.equal(nextEvents.find((e) => e.id === "c2").status, "INVALIDATED_BY_UNDO");
+  assert.equal(nextEvents.find((e) => e.id === "c2").selected, false);
+  // Already COMMITTED or different tx_id stay untouched
+  assert.equal(nextEvents.find((e) => e.id === "c3").status, "COMMITTED");
+  assert.equal(nextEvents.find((e) => e.id === "c4").status, "STAGING");
+});
+
+await test("TRUNCATED_PENDING sidebar prompt count and BLOCKED_BY_PIN bubble priority", async () => {
+  // CONFLICT_COPY > BLOCKED_BY_PIN > TRUNCATED_PENDING > DIRTY > NONE
+  assert.equal(
+    getChapterBubbleBadge({
+      conflict_copy_count: 1,
+      blocked_by_pin_count: 2,
+      truncated_pending_count: 3,
+      dirty_beat_count: 4,
+    }).priority,
+    "CONFLICT_COPY"
+  );
+  assert.equal(
+    getChapterBubbleBadge({
+      conflict_copy_count: 0,
+      blocked_by_pin_count: 2,
+      truncated_pending_count: 3,
+      dirty_beat_count: 4,
+    }).priority,
+    "BLOCKED_BY_PIN"
+  );
+  const trunc = getChapterBubbleBadge({
+    conflict_copy_count: 0,
+    blocked_by_pin_count: 0,
+    truncated_pending_count: 5,
+    dirty_beat_count: 4,
+  });
+  assert.equal(trunc.priority, "TRUNCATED_PENDING");
+  assert.equal(trunc.label, "待续算 5");
+  assert.equal(
+    getChapterBubbleBadge({
+      conflict_copy_count: 0,
+      blocked_by_pin_count: 0,
+      truncated_pending_count: 0,
+      dirty_beat_count: 1,
+    }).priority,
+    "DIRTY"
+  );
+  assert.equal(
+    getChapterBubbleBadge({
+      conflict_copy_count: 0,
+      blocked_by_pin_count: 0,
+      truncated_pending_count: 0,
+      dirty_beat_count: 0,
+    }).priority,
+    "NONE"
+  );
+});
+
+function extractBeatTextsFromDoc(doc) {
+  const result = {};
+  doc.forEach((node) => {
+    if (node.type.name !== "beat") return;
+    const rawId = node.attrs?.beat_id;
+    const beatId = typeof rawId === "string" ? rawId.trim() : String(rawId ?? "").trim();
+    if (!beatId) return;
+    if (typeof node.textBetween === "function" && node.content) {
+      result[beatId] = node.textBetween(0, node.content.size, "\n");
+    } else {
+      result[beatId] = node.textContent ?? "";
+    }
+  });
+  return result;
+}
+
+await test("extractBeatTextsFromDoc isolates per-beat text when 2 beats coexist (prevents full-chapter overwrite)", async () => {
+  const beat1Text = "林渊自寒石上睁眼，玄铁剑在侧。";
+  const beat2Text = "剑冢祭坛深处忽起低鸣，\n似有旧主残魂回应。";
+  const mockDoc = {
+    nodes: [
+      {
+        type: { name: "beat" },
+        attrs: { beat_id: "beat-0001" },
+        textContent: beat1Text,
+        content: { size: beat1Text.length },
+        textBetween: () => beat1Text,
+      },
+      {
+        type: { name: "beat" },
+        attrs: { beat_id: "beat-0002" },
+        textContent: "剑冢祭坛深处忽起低鸣，似有旧主残魂回应。",
+        content: { size: beat2Text.length },
+        textBetween: () => beat2Text,
+      },
+    ],
+    forEach(cb) {
+      for (const n of this.nodes) cb(n);
+    },
+  };
+
+  const extracted = extractBeatTextsFromDoc(mockDoc);
+  assert.deepEqual(Object.keys(extracted), ["beat-0001", "beat-0002"]);
+  assert.equal(extracted["beat-0001"], beat1Text);
+  assert.equal(extracted["beat-0002"], beat2Text);
+  // Ensure neither beat contains the other beat's text (no full-chapter collapse)
+  assert.ok(!extracted["beat-0001"].includes("剑冢祭坛"));
+  assert.ok(!extracted["beat-0002"].includes("林渊自寒石上睁眼"));
+});
+
+// --- 6. Updater helpers (mirrors src/utils/updater.ts) ---
+function isUpdaterConfigPlaceholderError(errMsg) {
+  const lower = errMsg.toLowerCase();
+  return (
+    lower.includes("owner/repo") ||
+    lower.includes("replace_with_tauri_signer_public_key") ||
+    lower.includes("pubkey") ||
+    lower.includes("public key") ||
+    lower.includes("minisign") ||
+    lower.includes("404") ||
+    lower.includes("not found") ||
+    lower.includes("could not fetch a valid release json") ||
+    lower.includes("valid release json") ||
+    lower.includes("latest.json")
+  );
+}
+
+function computeDownloadProgress(downloadedBytes, totalBytes) {
+  if (
+    totalBytes === null ||
+    !Number.isFinite(totalBytes) ||
+    totalBytes <= 0 ||
+    !Number.isFinite(downloadedBytes) ||
+    downloadedBytes <= 0
+  ) {
+    return 0;
+  }
+  const pct = (downloadedBytes / totalBytes) * 100;
+  return Math.min(100, Math.max(0, Math.round(pct)));
+}
+
+await test("updater helpers: computeDownloadProgress boundaries & isUpdaterConfigPlaceholderError detection", async () => {
+  // computeDownloadProgress boundary cases
+  assert.equal(computeDownloadProgress(0, 1000), 0);
+  assert.equal(computeDownloadProgress(-50, 1000), 0);
+  assert.equal(computeDownloadProgress(500, null), 0);
+  assert.equal(computeDownloadProgress(500, 0), 0);
+  assert.equal(computeDownloadProgress(500, -100), 0);
+  assert.equal(computeDownloadProgress(500, 1000), 50);
+  assert.equal(computeDownloadProgress(1200, 1000), 100); // clamp >100%
+  assert.equal(computeDownloadProgress(Number.NaN, 1000), 0);
+  assert.equal(computeDownloadProgress(100, Number.POSITIVE_INFINITY), 0);
+
+  // isUpdaterConfigPlaceholderError detection
+  assert.equal(
+    isUpdaterConfigPlaceholderError("https://github.com/OWNER/REPO/releases/latest/download/latest.json"),
+    true
+  );
+  assert.equal(
+    isUpdaterConfigPlaceholderError("invalid key: REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY"),
+    true
+  );
+  assert.equal(
+    isUpdaterConfigPlaceholderError("failed to decode pubkey: invalid base64"),
+    true
+  );
+  assert.equal(
+    isUpdaterConfigPlaceholderError("Could not fetch a valid release JSON from the remote (404 Not Found)"),
+    true
+  );
+  assert.equal(
+    isUpdaterConfigPlaceholderError("network timeout connecting to update server"),
+    false
+  );
+});
+
+console.log(`\nALL ${passed} FRONTEND UNIT TESTS PASSED.`);

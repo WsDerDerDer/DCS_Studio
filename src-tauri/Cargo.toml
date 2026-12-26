@@ -1,0 +1,20 @@
+[package]
+name = "dcs-tauri"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+novel-core = { path = "../crates/novel-core" }
+novel-agent = { path = "../crates/novel-agent" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tauri = { version = "2.1", features = [] }
+
+[build-dependencies]
+tauri-build = { version = "2.1", features = [] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
