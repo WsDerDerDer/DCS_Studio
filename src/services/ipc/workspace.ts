@@ -102,7 +102,7 @@ function toUiChapters(rows: WorkspaceChapterRecord[]): ChapterRecord[] {
       id: r.id,
       project_id: r.project_id,
       parent_id: r.parent_id,
-      node_type: "CHAPTER",
+      node_type: "CHAPTER" as const,
       volume_name: (r.parent_id ? volumeMap.get(r.parent_id) : undefined) ?? "第一卷",
       title: r.title,
       sort_key: r.sort_key,

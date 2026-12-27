@@ -1,3 +1,5 @@
+import type { EntityType } from "../../services/ipc/types";
+
 export {
   type EntityRecord,
   type EntityType,
