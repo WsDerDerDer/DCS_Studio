@@ -10,3 +10,4 @@ pub mod markdown;
 pub mod scanner;
 pub mod snapshot;
 pub mod sync_meta;
+pub mod workspace_crud;

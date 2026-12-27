@@ -1,0 +1,725 @@
+/* ==========================================================================
+ * DCS Studio v2.1 — Base Reset, Layout Primitives & Design System Components
+ * ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.dcs-dot {
+  display: inline-block;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.dcs-dot--green {
+  background: var(--semantic-green);
+}
+
+.dcs-dot--amber {
+  background: var(--semantic-amber);
+}
+
+.dcs-dot--red {
+  background: var(--semantic-red);
+}
+
+.dcs-dot--muted {
+  background: var(--text-tertiary);
+}
+
+/* --- Buttons --- */
+.dcs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease,
+    transform 100ms ease;
+}
+
+.dcs-btn:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.dcs-btn.is-loading {
+  cursor: wait;
+}
+
+.dcs-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  animation: dcs-spin 650ms linear infinite;
+}
+
+.dcs-btn--sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.dcs-btn--lg {
+  height: 36px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+
+.dcs-btn--primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.dcs-btn--primary:hover:not(:disabled) {
+  background: var(--btn-primary-bg-hover);
+}
+
+.dcs-btn--secondary {
+  background: var(--btn-secondary-bg);
+  color: var(--btn-secondary-text);
+  border-color: var(--border-subtle);
+}
+
+.dcs-btn--secondary:hover:not(:disabled) {
+  background: var(--btn-secondary-bg-hover);
+}
+
+.dcs-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.dcs-btn--ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dcs-btn--danger {
+  background: var(--semantic-red-soft);
+  color: var(--semantic-red);
+  border-color: var(--semantic-red-border);
+}
+
+.dcs-btn--danger:hover:not(:disabled) {
+  background: rgba(255, 59, 48, 0.14);
+  border-color: rgba(255, 59, 48, 0.42);
+}
+
+[data-theme="dark"] .dcs-btn--danger:hover:not(:disabled) {
+  background: rgba(255, 69, 58, 0.18);
+  border-color: rgba(255, 69, 58, 0.48);
+}
+
+.dcs-btn--icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+/* --- Segmented Control --- */
+.dcs-segmented {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-segmented-track);
+  padding: 2px;
+  border-radius: 8px;
+  gap: 2px;
+}
+
+.dcs-segmented__item {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 6px;
+  transition: background 140ms ease, color 140ms ease;
+  white-space: nowrap;
+}
+
+.dcs-segmented__item:hover:not(.is-active) {
+  color: var(--text-primary);
+}
+
+.dcs-segmented__item.is-active {
+  background: var(--bg-segmented-thumb);
+  color: var(--text-on-accent);
+}
+
+/* --- Modal --- */
+.dcs-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: var(--bg-backdrop);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: dcs-fade-in 160ms ease-out;
+}
+
+.dcs-modal {
+  width: 100%;
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+  animation: dcs-modal-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dcs-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dcs-modal__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dcs-modal__body {
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.dcs-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-canvas-elevated);
+}
+
+/* --- Inset Group Card (macOS Settings style) --- */
+.dcs-inset-group {
+  margin-bottom: 22px;
+}
+
+.dcs-inset-group__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 8px 4px;
+}
+
+.dcs-inset-group__card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.dcs-inset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dcs-inset-row:last-child {
+  border-bottom: none;
+}
+
+.dcs-inset-row__meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.dcs-inset-row__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.dcs-inset-row__desc {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  margin-top: 2px;
+}
+
+/* --- Toggle Switch --- */
+.dcs-toggle {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-segmented-track);
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.dcs-toggle.is-on {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+}
+
+.dcs-toggle__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--bg-canvas);
+  transition: transform 140ms ease;
+}
+
+.dcs-toggle.is-on .dcs-toggle__knob {
+  transform: translateX(16px);
+  background: var(--btn-primary-text);
+}
+
+/* --- Inputs --- */
+.dcs-input,
+.dcs-select,
+.dcs-textarea {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 13px;
+  color: var(--text-primary);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.dcs-input:hover,
+.dcs-select:hover,
+.dcs-textarea:hover {
+  border-color: var(--border-default);
+}
+
+.dcs-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.55;
+}
+
+.dcs-field {
+  margin-bottom: 14px;
+}
+
+.dcs-field__label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+
+/* --- Progress Bar (2px monochrome hairline) --- */
+.dcs-progress {
+  width: 100%;
+  height: 2px;
+  background: var(--progress-track);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.dcs-progress__fill {
+  height: 100%;
+  background: var(--progress-fill);
+  border-radius: 999px;
+  transition: width 180ms ease;
+}
+
+/* --- Toast Stack --- */
+.dcs-toast-stack {
+  position: fixed;
+  left: 50%;
+  bottom: 38px;
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.dcs-toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-popover);
+  max-width: 520px;
+  animation: dcs-toast-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dcs-toast__message {
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.dcs-toast__action {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: inherit;
+  border-radius: var(--radius-pill);
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: background 120ms ease;
+}
+
+.dcs-toast__action:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dcs-toast__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  opacity: 0.62;
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+
+.dcs-toast__close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="dark"] .dcs-toast__action {
+  border-color: rgba(17, 17, 19, 0.35);
+}
+
+[data-theme="dark"] .dcs-toast__action:hover,
+[data-theme="dark"] .dcs-toast__close:hover {
+  background: rgba(17, 17, 19, 0.1);
+}
+
+.dcs-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
+}
+
+/* --- Topbar safe zones (macOS Traffic Light / Windows caption) --- */
+.dcs-topbar {
+  height: var(--topbar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  background: var(--bg-toolbar);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.dcs-topbar--mac {
+  padding-left: 76px;
+}
+
+.dcs-topbar--win {
+  padding-right: 138px;
+}
+
+/* --- Error Boundary (Apple Monochrome Fallback) --- */
+.dcs-error-boundary {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.dcs-error-boundary__card {
+  width: 100%;
+  max-width: 420px;
+  padding: 28px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-cover);
+  text-align: center;
+}
+
+.dcs-error-boundary__icon {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-hover);
+  border: 1px solid var(--border-default);
+}
+
+.dcs-error-boundary__title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dcs-error-boundary__desc {
+  margin: 0 0 20px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.dcs-error-boundary__actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* --- Utility: Skeleton Shimmer --- */
+.dcs-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.05) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: dcs-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+[data-theme="paper"] .dcs-skeleton {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(44, 38, 28, 0.065) 50%,
+    transparent 100%
+  );
+}
+
+[data-theme="dark"] .dcs-skeleton {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.075) 50%,
+    transparent 100%
+  );
+}
+
+/* --- Utility: Beat Jump Highlight Pulse --- */
+.dcs-beat-highlight-pulse {
+  animation: dcs-beat-highlight-pulse 1.2s ease-out;
+}
+
+/* --- Keyframes --- */
+@keyframes dcs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dcs-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dcs-modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes dcs-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dcs-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes dcs-beat-highlight-pulse {
+  0% {
+    background-color: var(--bg-active);
+    box-shadow: 0 0 0 1px var(--border-strong);
+  }
+  60% {
+    background-color: var(--bg-hover);
+    box-shadow: 0 0 0 1px var(--border-default);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+/* --- Reduced Motion --- */
+@media (prefers-reduced-motion: reduce) {
+  .dcs-btn,
+  .dcs-btn:not(:disabled):active,
+  .dcs-toast__action,
+  .dcs-toast__close {
+    transition: none;
+    transform: none;
+  }
+
+  .dcs-modal-backdrop,
+  .dcs-modal,
+  .dcs-toast,
+  .dcs-skeleton,
+  .dcs-beat-highlight-pulse,
+  .dcs-spinner {
+    animation: none;
+  }
+}
+

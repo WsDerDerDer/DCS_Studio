@@ -11,30 +11,38 @@ on:
         type: boolean
         required: false
         default: true
+      all_platforms:
+        description: "Build all platforms (macOS, Linux, Windows). Defaults to Windows only."
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  targets:
+    name: Select build targets
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        shell: bash
+        run: |
+          if [ "${{ inputs.all_platforms }}" = "true" ]; then
+            echo 'matrix={"include":[{"platform":"macos-latest","args":"--target aarch64-apple-darwin","target":"aarch64-apple-darwin"},{"platform":"macos-latest","args":"--target x86_64-apple-darwin","target":"x86_64-apple-darwin"},{"platform":"ubuntu-22.04","args":"","target":""},{"platform":"windows-latest","args":"","target":""}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"platform":"windows-latest","args":"","target":""}]}' >> "$GITHUB_OUTPUT"
+          fi
+
   publish-tauri:
     name: Build & Release (${{ matrix.platform }}${{ matrix.target != '' && format(' / {0}', matrix.target) || '' }})
+    needs: targets
     runs-on: ${{ matrix.platform }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            args: --target aarch64-apple-darwin
-            target: aarch64-apple-darwin
-          - platform: macos-latest
-            args: --target x86_64-apple-darwin
-            target: x86_64-apple-darwin
-          - platform: ubuntu-22.04
-            args: ""
-            target: ""
-          - platform: windows-latest
-            args: ""
-            target: ""
+      matrix: ${{ fromJson(needs.targets.outputs.matrix) }}
 
     steps:
       - name: Checkout repository
@@ -125,6 +133,6 @@ jobs:
           tagName: v__VERSION__
           releaseName: "Director-Crew Studio v__VERSION__"
           releaseBody: "See the assets to download this version and install. Signed updater artifacts (`.sig` and `latest.json`) are attached automatically."
-          releaseDraft: ${{ github.event.inputs.release_draft != 'false' }}
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release_draft != 'false' }}
           prerelease: false
           args: ${{ matrix.args }}

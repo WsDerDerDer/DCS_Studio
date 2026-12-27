@@ -82,8 +82,11 @@ pub fn tokenize_chinese_bigram(text: &str, entity_terms: &[String]) -> String {
     tokens.join(" ")
 }
 
-fn load_entity_dictionary(db: &NovelDb, project_id: &str) -> Result<Vec<String>, DbError> {
-    let mut stmt = db.conn().prepare(
+fn load_entity_dictionary_conn(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+) -> Result<Vec<String>, DbError> {
+    let mut stmt = conn.prepare(
         "SELECT name, aliases_json FROM entities WHERE project_id = ?1 AND deleted_at IS NULL",
     )?;
     let rows = stmt.query_map(params![project_id], |r| {
@@ -109,6 +112,63 @@ fn load_entity_dictionary(db: &NovelDb, project_id: &str) -> Result<Vec<String>,
         }
     }
     Ok(terms)
+}
+
+fn load_entity_dictionary(db: &NovelDb, project_id: &str) -> Result<Vec<String>, DbError> {
+    load_entity_dictionary_conn(db.conn(), project_id)
+}
+
+/// Remove a single Beat from `beats_fts` using an existing connection or transaction.
+pub fn delete_beat_fts_conn(conn: &rusqlite::Connection, beat_id: &str) -> Result<(), DbError> {
+    conn.execute("DELETE FROM beats_fts WHERE beat_id = ?1", params![beat_id])?;
+    Ok(())
+}
+
+/// Sync a single Beat into `beats_fts` (or remove it if soft-deleted / `CONFLICT_COPY`)
+/// and clear the `DIRTY_FTS` bit (`& !0x08`) on active indexed beats.
+/// Accepts either `&Connection` or `&Transaction` via Deref.
+pub fn update_beat_fts_conn(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    beat_id: &str,
+) -> Result<bool, DbError> {
+    let entity_terms = load_entity_dictionary_conn(conn, project_id)?;
+    let active_row: Option<(String, String)> = {
+        let mut stmt =
+            conn.prepare("SELECT chapter_id, content FROM v_active_beats WHERE id = ?1")?;
+        let mut rows = stmt.query(params![beat_id])?;
+        if let Some(r) = rows.next()? {
+            Some((r.get(0)?, r.get(1)?))
+        } else {
+            None
+        }
+    };
+
+    conn.execute("DELETE FROM beats_fts WHERE beat_id = ?1", params![beat_id])?;
+    if let Some((chapter_id, content)) = active_row {
+        let tokens = tokenize_chinese_bigram(&content, &entity_terms);
+        conn.execute(
+            "INSERT INTO beats_fts (beat_id, chapter_id, tokens_text) VALUES (?1, ?2, ?3)",
+            params![beat_id, chapter_id, tokens],
+        )?;
+        conn.execute(
+            "UPDATE beats SET dirty_flags = dirty_flags & -9 WHERE id = ?1",
+            params![beat_id],
+        )?;
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+/// Convenience wrapper for `update_beat_fts_conn`.
+pub fn update_beat_fts(db: &NovelDb, project_id: &str, beat_id: &str) -> Result<bool, DbError> {
+    update_beat_fts_conn(db.conn(), project_id, beat_id)
+}
+
+/// Convenience wrapper for `delete_beat_fts_conn`.
+pub fn delete_beat_fts(db: &NovelDb, beat_id: &str) -> Result<(), DbError> {
+    delete_beat_fts_conn(db.conn(), beat_id)
 }
 
 /// Rebuild the entire `beats_fts` index for a project strictly from `v_active_beats`
@@ -142,38 +202,23 @@ pub fn rebuild_beat_fts(db: &mut NovelDb, project_id: &str) -> Result<usize, DbE
             indexed += 1;
         }
     }
+    tx.execute(
+        "UPDATE beats SET dirty_flags = dirty_flags & -9 WHERE project_id = ?1 AND deleted_at IS NULL AND conflict_state != 'CONFLICT_COPY'",
+        params![project_id],
+    )?;
     tx.commit()?;
     Ok(indexed)
 }
 
 /// Incrementally update `beats_fts` for a single Beat.
 /// If the Beat is soft-deleted or `CONFLICT_COPY`, it is purged from `beats_fts`.
-pub fn sync_single_beat_fts(db: &mut NovelDb, project_id: &str, beat_id: &str) -> Result<bool, DbError> {
-    let entity_terms = load_entity_dictionary(db, project_id)?;
-    let active_row: Option<(String, String)> = {
-        let mut stmt = db
-            .conn()
-            .prepare("SELECT chapter_id, content FROM v_active_beats WHERE id = ?1")?;
-        let mut rows = stmt.query(params![beat_id])?;
-        if let Some(r) = rows.next()? {
-            Some((r.get(0)?, r.get(1)?))
-        } else {
-            None
-        }
-    };
-
+pub fn sync_single_beat_fts(
+    db: &mut NovelDb,
+    project_id: &str,
+    beat_id: &str,
+) -> Result<bool, DbError> {
     let tx = db.conn_mut().transaction()?;
-    tx.execute("DELETE FROM beats_fts WHERE beat_id = ?1", params![beat_id])?;
-    let inserted = if let Some((chapter_id, content)) = active_row {
-        let tokens = tokenize_chinese_bigram(&content, &entity_terms);
-        tx.execute(
-            "INSERT INTO beats_fts (beat_id, chapter_id, tokens_text) VALUES (?1, ?2, ?3)",
-            params![beat_id, chapter_id, tokens],
-        )?;
-        true
-    } else {
-        false
-    };
+    let inserted = update_beat_fts_conn(&tx, project_id, beat_id)?;
     tx.commit()?;
     Ok(inserted)
 }

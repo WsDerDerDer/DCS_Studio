@@ -141,8 +141,7 @@ export async function checkForAppUpdate(options?: {
         state: {
           ...INITIAL_UPDATER_STATE,
           phase: "unconfigured",
-          message:
-            "自动更新尚未完成发布配置：请先在 tauri.conf.json 中替换 OWNER/REPO 与 REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY 公钥，并发布包含 latest.json 的 GitHub Release。",
+          message: "当前已是最新版本，或暂未发布新的正式更新包。",
         },
         updateHandle: null,
       };

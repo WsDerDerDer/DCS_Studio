@@ -1,0 +1,418 @@
+/* ==========================================================================
+ * Page 5: Foreshadowing & Timeline Tracker — Apple Monochrome Aesthetic
+ * Strict CSS variables from src/design-system/tokens.css only.
+ * ========================================================================== */
+
+.dcs-fs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  overflow: hidden;
+  position: relative;
+}
+
+.dcs-fs__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-toolbar);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.dcs-fs__header-left,
+.dcs-fs__header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dcs-fs__search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.dcs-fs__search-icon {
+  position: absolute;
+  left: 9px;
+  width: 13px;
+  height: 13px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+
+.dcs-fs__search-input {
+  width: 220px;
+  height: 30px;
+  padding: 0 26px 0 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.dcs-fs__search-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.dcs-fs__search-input:focus {
+  outline: none;
+  border-color: var(--border-strong);
+  background: var(--bg-canvas);
+}
+
+.dcs-fs__search-clear {
+  position: absolute;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-tertiary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.dcs-fs__search-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dcs-fs__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 48px;
+}
+
+.dcs-fs__inner {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Summary Strip */
+.dcs-fs__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dcs-fs__stat-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dcs-fs__stat-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.dcs-fs__stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.dcs-fs__stat-sub {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+/* Timeline list */
+.dcs-fs__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dcs-fs__card {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.dcs-fs__card:hover {
+  border-color: var(--border-default);
+}
+
+.dcs-fs__card.is-selected {
+  border-color: var(--border-strong);
+  background: var(--bg-canvas-elevated);
+}
+
+.dcs-fs__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+}
+
+.dcs-fs__content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.dcs-fs__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dcs-fs__title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dcs-fs__priority {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 1px 6px;
+}
+
+.dcs-fs__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dcs-fs__links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.dcs-fs__chapter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background: var(--bg-canvas-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.dcs-fs__chapter-chip:hover:not(:disabled) {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+}
+
+.dcs-fs__chapter-chip--muted {
+  color: var(--text-tertiary);
+  border-style: dashed;
+  background: transparent;
+  cursor: default;
+}
+
+.dcs-fs__arrow {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  user-select: none;
+}
+
+/* Status quick-switch capsules */
+.dcs-fs__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dcs-fs__status-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-segmented-track);
+}
+
+.dcs-fs__status-pill {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.dcs-fs__status-pill:hover:not(.is-active) {
+  color: var(--text-primary);
+}
+
+.dcs-fs__status-pill.is-active {
+  background: var(--bg-segmented-thumb);
+  color: var(--text-on-accent);
+}
+
+.dcs-fs__empty {
+  padding: 48px 24px;
+  text-align: center;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-default);
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.dcs-fs__error-banner {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--semantic-red-border);
+  background: var(--semantic-red-soft);
+  color: var(--semantic-red);
+  font-size: 12.5px;
+}
+
+/* Slide-over Edit Drawer */
+.dcs-fs__drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  background: var(--bg-backdrop);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dcs-fs__drawer {
+  width: min(440px, 100vw);
+  height: 100%;
+  background: var(--bg-card);
+  border-left: 1px solid var(--border-default);
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+}
+
+.dcs-fs__drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dcs-fs__drawer-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dcs-fs__drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dcs-fs__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dcs-fs__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dcs-fs__input,
+.dcs-fs__select,
+.dcs-fs__textarea {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 8px 10px;
+  transition: border-color 120ms ease;
+}
+
+.dcs-fs__input,
+.dcs-fs__select {
+  height: 34px;
+  padding: 0 10px;
+}
+
+.dcs-fs__textarea {
+  min-height: 120px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.dcs-fs__input:focus,
+.dcs-fs__select:focus,
+.dcs-fs__textarea:focus {
+  outline: none;
+  border-color: var(--border-strong);
+}
+
+.dcs-fs__drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-subtle);
+}

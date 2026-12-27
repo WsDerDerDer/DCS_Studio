@@ -1,0 +1,79 @@
+/* ==========================================================================
+ * Library Feature Styles — Apple Monochrome Aesthetic
+ * Strict CSS variables from src/design-system/tokens.css only.
+ * ========================================================================== */
+
+.dcs-book-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+}
+
+.dcs-book-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-cover);
+}
+
+.dcs-book-card:active {
+  transform: scale(0.985);
+}
+
+.dcs-book-card__cover {
+  border-radius: 8px;
+  height: 158px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  box-shadow: var(--shadow-cover);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.dcs-book-card:hover .dcs-book-card__cover {
+  opacity: 0.96;
+}
+
+.dcs-input--error {
+  border-color: var(--semantic-red-border) !important;
+  box-shadow: 0 0 0 2px var(--semantic-red-soft);
+}
+
+.dcs-field__error {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--semantic-red);
+  line-height: 1.4;
+}
+
+/* --- Monochrome Skeleton Shimmer --- */
+@keyframes dcs-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.52;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.dcs-skeleton {
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  animation: dcs-skeleton-pulse 1.35s ease-in-out infinite;
+}
+
+.dcs-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+}

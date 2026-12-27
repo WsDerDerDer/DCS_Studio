@@ -143,7 +143,19 @@ pub struct ThinLlmGateway {
 impl ThinLlmGateway {
     pub fn try_new() -> Result<Self, ProviderError> {
         let client = Client::builder()
-            .timeout(std::time::Duration::from_secs(120))
+            .connect_timeout(std::time::Duration::from_secs(20))
+            .read_timeout(std::time::Duration::from_secs(90))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5 {
+                    return attempt.error("too many redirects");
+                }
+                if attempt.previous().iter().any(|u| u.scheme() == "https")
+                    && attempt.url().scheme() == "http"
+                {
+                    return attempt.error("cross-protocol downgrade redirect rejected");
+                }
+                attempt.follow()
+            }))
             .build()?;
         Ok(Self { client })
     }

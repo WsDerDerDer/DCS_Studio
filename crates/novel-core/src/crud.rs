@@ -758,6 +758,7 @@ impl NovelDb {
                 now_ms,
             ],
         )?;
+        crate::fts::update_beat_fts_conn(self.conn(), &input.project_id, &id)?;
         self.get_beat(&id)?.ok_or_else(|| DbError::NotFound(id))
     }
 

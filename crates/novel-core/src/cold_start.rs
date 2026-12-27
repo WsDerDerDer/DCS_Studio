@@ -76,9 +76,10 @@ pub fn import_legacy_manuscript_stage1(
             "INSERT INTO beats (
                 id, project_id, chapter_id, sort_key, title, content, content_hash,
                 word_count, content_status, settlement_status, updated_hlc, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, 'a000001', '整章占位 Beat', ?4, ?5, ?6, 'FINALIZED', 'SKIPPED', ?7, ?8, ?8)",
+             ) VALUES (?1, ?2, ?3, 'a000001', '第 1 场', ?4, ?5, ?6, 'FINALIZED', 'SKIPPED', ?7, ?8, ?8)",
             params![beat_id, project_id, ch_id, body, hash, wc as i64, hlc_ts, now_ms],
         )?;
+        crate::fts::update_beat_fts_conn(&tx, project_id, &beat_id)?;
     }
     tx.commit()?;
 

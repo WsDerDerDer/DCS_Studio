@@ -1,0 +1,99 @@
+/* ==========================================================================
+ * DCS Studio v2.1 — Editorial Typography & ProseMirror Paper Styles
+ * ========================================================================== */
+
+.dcs-prose-canvas {
+  width: 100%;
+  max-width: var(--editor-measure, 700px);
+  margin: 0 auto;
+  padding: 40px 28px 140px;
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-font-size, 18px);
+  line-height: var(--editor-line-height, 1.85);
+  color: var(--text-primary);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+.dcs-prose-canvas .ProseMirror {
+  outline: none;
+  min-height: 60vh;
+}
+
+.dcs-prose-canvas .dcs-beat-node {
+  position: relative;
+  margin: 0 0 18px;
+  padding-left: 14px;
+  border-left: 2px solid transparent;
+  transition: border-color 140ms ease;
+}
+
+.dcs-prose-canvas .dcs-beat-node:hover,
+.dcs-prose-canvas .dcs-beat-node[data-focused="true"] {
+  border-left-color: var(--border-default);
+}
+
+.dcs-prose-canvas .dcs-beat-node p {
+  margin: 0 0 var(--editor-paragraph-gap, 1.15em);
+  text-indent: var(--editor-text-indent, 2em);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-autospace: ideograph-alpha ideograph-numeric;
+}
+
+.dcs-prose-canvas[data-indent="false"] .dcs-beat-node p {
+  text-indent: 0;
+}
+
+.dcs-prose-canvas .dcs-beat-node p:last-child {
+  margin-bottom: 0;
+}
+
+.dcs-prose-canvas .dcs-beat-node[data-is-flashback="true"] {
+  border-left-style: dashed;
+}
+
+.dcs-chapter-title-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: var(--editor-font-family);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  margin: 0 0 28px;
+  padding: 0 0 14px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dcs-chapter-title-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.dcs-typography-preview {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-font-size, 18px);
+  line-height: var(--editor-line-height, 1.85);
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 20px 24px;
+}
+
+.dcs-typography-preview p {
+  margin: 0 0 var(--editor-paragraph-gap, 1.15em);
+  text-indent: var(--editor-text-indent, 2em);
+}
+
+.dcs-typography-preview[data-indent="false"] p {
+  text-indent: 0;
+}
+
+.dcs-typography-preview p:last-child {
+  margin-bottom: 0;
+}

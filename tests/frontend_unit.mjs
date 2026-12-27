@@ -726,4 +726,479 @@ await test("updater helpers: computeDownloadProgress boundaries & isUpdaterConfi
   );
 });
 
+// =========================================================================
+// Phase 1 Greenfield Verification Gates
+// =========================================================================
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __testDir = path.dirname(fileURLToPath(import.meta.url));
+
+function walkFiles(dir, extFilter) {
+  const results = [];
+  if (!fs.existsSync(dir)) return results;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkFiles(full, extFilter));
+    } else if (extFilter.some((ext) => entry.name.endsWith(ext))) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+function formatShortcutMirror(spec, mac) {
+  const keyLabel = spec.key.length === 1 ? spec.key.toUpperCase() : spec.key;
+  if (mac) {
+    const parts = [];
+    if (spec.shift) parts.push("⇧");
+    if (spec.alt) parts.push("⌥");
+    if (spec.mod) parts.push("⌘");
+    parts.push(keyLabel);
+    return parts.join("");
+  }
+  const parts = [];
+  if (spec.mod) parts.push("Ctrl");
+  if (spec.alt) parts.push("Alt");
+  if (spec.shift) parts.push("Shift");
+  parts.push(keyLabel);
+  return parts.join("+");
+}
+
+await test("Phase 1: cross-platform shortcut formatting never leaks ⌘ on Windows/Linux", async () => {
+  assert.equal(formatShortcutMirror({ mod: true, key: "k" }, true), "⌘K");
+  assert.equal(formatShortcutMirror({ mod: true, shift: true, key: "a" }, true), "⇧⌘A");
+  assert.equal(formatShortcutMirror({ mod: true, key: "k" }, false), "Ctrl+K");
+  assert.equal(formatShortcutMirror({ mod: true, alt: true, shift: true, key: "a" }, false), "Ctrl+Alt+Shift+A");
+  assert.equal(formatShortcutMirror({ mod: true, key: "," }, false).includes("⌘"), false);
+  assert.equal(formatShortcutMirror({ mod: true, key: "." }, false).includes("⌘"), false);
+});
+
+await test("Phase 1: zero developer jargon redlines in user-facing TSX files", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const tsxFiles = walkFiles(srcRoot, [".tsx"]);
+  assert.ok(tsxFiles.length >= 10, `Expected modular TSX files, found ${tsxFiles.length}`);
+
+  const banned = [
+    /\bShadow Buffer\b/,
+    /\bMANUAL_EDITED\b/,
+    /\bFACT_DRIFT_BLOCKED\b/,
+    /\bCONTINUE_SCENE\b/,
+    /\bHARD_CUT\b/,
+    /0% Cache/,
+    /v_chapter_status_summary/,
+    /\bSTAGING\b/,
+    /\bCOMMITTED\b/,
+    /提交正文\s*\(L2\)/,
+    />[^<]*\bL2\b[^<]*</,
+    />[^<]*\bLint\b[^<]*</,
+    />[^<]*\bCommit\b[^<]*</,
+    />[^<]*\bChannel\b[^<]*</,
+  ];
+
+  const violations = [];
+  for (const file of tsxFiles) {
+    const content = fs.readFileSync(file, "utf8");
+    for (const pattern of banned) {
+      if (pattern.test(content)) {
+        violations.push(`${path.relative(srcRoot, file)} matched ${pattern}`);
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `Found forbidden jargon:\n${violations.join("\n")}`);
+});
+
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "");
+}
+
+await test("Phase 1: monochrome CSS tokens contain zero electric-blue buttons & TSX has no dangerouslySetInnerHTML", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const cssFiles = walkFiles(path.join(srcRoot, "design-system"), [".css"]);
+  assert.ok(cssFiles.length >= 3, "Expected tokens.css, typography.css, base.css");
+  for (const file of cssFiles) {
+    const css = fs.readFileSync(file, "utf8").toLowerCase();
+    assert.equal(css.includes("#007aff"), false, `${file} must not use #007AFF`);
+    assert.equal(css.includes("#2563eb"), false, `${file} must not use #2563EB`);
+    assert.equal(css.includes("#3b82f6"), false, `${file} must not use #3B82F6`);
+  }
+
+  const allTsFiles = walkFiles(srcRoot, [".ts", ".tsx"]);
+  for (const file of allTsFiles) {
+    const content = fs.readFileSync(file, "utf8");
+    const codeOnly = stripComments(content);
+    assert.equal(
+      codeOnly.includes("dangerouslySetInnerHTML"),
+      false,
+      `${file} must not use dangerouslySetInnerHTML`
+    );
+    assert.equal(
+      /localStorage\.setItem\([^)]*api[_-]?key/i.test(codeOnly),
+      false,
+      `${file} must not persist API keys in localStorage`
+    );
+  }
+});
+
+await test("Phase 2: Phase2PlaceholderPage is deleted and zero stale references remain", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const placeholderPath = path.join(srcRoot, "app", "Phase2PlaceholderPage.tsx");
+  assert.equal(fs.existsSync(placeholderPath), false, "Phase2PlaceholderPage.tsx must be deleted");
+
+  const allFiles = walkFiles(srcRoot, [".ts", ".tsx", ".css"]);
+  for (const file of allFiles) {
+    const content = fs.readFileSync(file, "utf8");
+    assert.equal(
+      content.includes("Phase2PlaceholderPage"),
+      false,
+      `${path.relative(srcRoot, file)} must not reference Phase2PlaceholderPage`
+    );
+  }
+});
+
+await test("Phase 2: outline/bible/foreshadowing/export enforce monochrome CSS, zero JSX in .ts, and zero jargon", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const dirs = ["outline", "bible", "foreshadowing", "export"].map((d) =>
+    path.join(srcRoot, "features", d)
+  );
+  for (const dir of dirs) {
+    assert.equal(fs.existsSync(dir), true, `Missing Phase 2 feature dir: ${dir}`);
+    const cssFiles = walkFiles(dir, [".css"]);
+    for (const file of cssFiles) {
+      const css = fs.readFileSync(file, "utf8").toLowerCase();
+      assert.equal(css.includes("#007aff"), false, `${file} must not use #007AFF`);
+      assert.equal(css.includes("#2563eb"), false, `${file} must not use #2563EB`);
+      assert.equal(css.includes("#3b82f6"), false, `${file} must not use #3B82F6`);
+    }
+    const tsOnlyFiles = walkFiles(dir, [".ts"]);
+    for (const file of tsOnlyFiles) {
+      const code = stripComments(fs.readFileSync(file, "utf8"));
+      assert.equal(
+        /<[A-Za-z][A-Za-z0-9]*[\s/>]/.test(code) && /return\s*\(\s*</.test(code),
+        false,
+        `${path.relative(srcRoot, file)} (.ts) must not contain JSX`
+      );
+    }
+  }
+});
+
+await test("Phase 2: outline/sortKey.ts fractionalKeyBetween produces strictly monotonic base-36 keys", async () => {
+  const sortKeyPath = path.resolve(__testDir, "..", "src/features/outline/sortKey.ts");
+  const raw = fs.readFileSync(sortKeyPath, "utf8");
+  const js = raw
+    .replace(/:\s*string(\s*\|\s*undefined|\s*\|\s*null)?/g, "")
+    .replace(/:\s*number/g, "")
+    .replace(/!(?=[.,;\[\)\]\s}])/g, "")
+    .replace(/export\s+function\s+/g, "function ");
+  const fn = new Function(`${js}\nreturn fractionalKeyBetween;`)();
+
+  const k0 = fn(null, null);
+  const k1 = fn(k0, null);
+  const k2 = fn(k1, null);
+  assert.ok(k0 < k1 && k1 < k2, `Expected append keys monotonic: ${k0}, ${k1}, ${k2}`);
+
+  const pre = fn(null, k0);
+  assert.ok(pre < k0, `Expected prepend key < first: ${pre} vs ${k0}`);
+
+  const mid1 = fn(k0, k1);
+  assert.ok(k0 < mid1 && mid1 < k1, `Expected ${k0} < ${mid1} < ${k1}`);
+
+  const mid2 = fn(k0, mid1);
+  assert.ok(k0 < mid2 && mid2 < mid1, `Expected ${k0} < ${mid2} < ${mid1}`);
+});
+
+await test("Phase 2: export/exportFormatter.ts formats TXT/Markdown and safely escapes HTML", async () => {
+  const fmtPath = path.resolve(__testDir, "..", "src/features/export/exportFormatter.ts");
+  const raw = fs.readFileSync(fmtPath, "utf8");
+  const js = raw
+    .replace(/export\s+type\s+[^;]+;/g, "")
+    .replace(/export\s+interface\s+\w+\s*\{[\s\S]*?\}/g, "")
+    .replace(/export\s+function\s+/g, "function ")
+    .replace(/:\s*ExportChapterPayload\[\]/g, "")
+    .replace(/:\s*ExportFormatOptions/g, "")
+    .replace(/:\s*ChapterHeadingStyle/g, "")
+    .replace(/:\s*string\s*\|\s*null/g, "")
+    .replace(/:\s*string\[\]/g, "")
+    .replace(/:\s*(string|number|boolean)/g, "");
+  const mod = new Function(
+    `${js}\nreturn { buildExportText, buildPrintableHtml, sanitizeFilename };`
+  )();
+
+  const chapters = [
+    {
+      id: "c1",
+      volumeName: "第一卷",
+      title: "初雪 <script>alert(1)</script>",
+      scenes: ["第一段 & 第二句 \"引号\" '单引号'", "第二个场景"],
+    },
+  ];
+  const baseOpts = {
+    bookTitle: "测试作品 <tag>",
+    bookSummary: "简介 & 说明",
+    includeTitlePage: true,
+    chapterHeadingStyle: "numbered",
+    indentParagraphs: true,
+    sceneBreakStyle: "stars",
+  };
+
+  const md = mod.buildExportText(chapters, { ...baseOpts, format: "md" });
+  assert.ok(md.includes("# 测试作品 <tag>"));
+  assert.ok(md.includes("## 第 1 章  初雪 <script>alert(1)</script>"));
+  assert.ok(md.includes("　　第一段 & 第二句"));
+  assert.ok(md.includes("***"));
+
+  const txt = mod.buildExportText(chapters, { ...baseOpts, format: "txt" });
+  assert.ok(!txt.startsWith("# "));
+  assert.ok(txt.includes("第 1 章  初雪"));
+
+  const html = mod.buildPrintableHtml(chapters, { ...baseOpts, format: "html" });
+  assert.equal(html.includes("<script>"), false, "HTML export must escape <script>");
+  assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(html.includes("&amp;"));
+  assert.ok(html.includes("&quot;引号&quot;"));
+  assert.ok(html.includes("&#39;单引号&#39;"));
+  assert.equal(mod.sanitizeFilename('a/b:c*d?"e"'), "a_b_c_d_e_");
+});
+
+await test("Phase 3: ai-assistant/textDiff.ts accurately diffs CJK/English text and computes stats", async () => {
+  const diffPath = path.resolve(__testDir, "..", "src/features/ai-assistant/textDiff.ts");
+  const raw = fs.readFileSync(diffPath, "utf8");
+  const js = raw
+    .replace(/export\s+type\s+[^;]+;/g, "")
+    .replace(/export\s+interface\s+\w+\s*\{[\s\S]*?\}/g, "")
+    .replace(/export\s+function\s+/g, "function ")
+    .replace(/:\s*DiffSegment\[\]/g, "")
+    .replace(/:\s*DiffStats/g, "")
+    .replace(/:\s*DiffOpKind/g, "")
+    .replace(/:\s*string\[\]/g, "")
+    .replace(/:\s*(string|number|boolean|number\[\]\[\])/g, "");
+  const mod = new Function(
+    `${js}\nreturn { computeTextDiff, computeDiffStats };`
+  )();
+
+  const orig = "林渊握紧玄铁剑，say hello。";
+  const next = "林渊按住玄铁剑，say world。";
+  const segs = mod.computeTextDiff(orig, next);
+  const reconstructedOld = segs
+    .filter((s) => s.kind !== "insert")
+    .map((s) => s.text)
+    .join("");
+  const reconstructedNew = segs
+    .filter((s) => s.kind !== "delete")
+    .map((s) => s.text)
+    .join("");
+  assert.equal(reconstructedOld, orig);
+  assert.equal(reconstructedNew, next);
+
+  const stats = mod.computeDiffStats(segs);
+  assert.ok(stats.addedChars > 0, "Expected addedChars > 0");
+  assert.ok(stats.removedChars > 0, "Expected removedChars > 0");
+  assert.ok(stats.unchangedChars > 0, "Expected unchangedChars > 0");
+});
+
+await test("Phase 3: inspector/types.ts enforces FACT_DRIFT_BLOCKED human verification and severity rank", async () => {
+  const inspPath = path.resolve(__testDir, "..", "src/features/inspector/types.ts");
+  const raw = fs.readFileSync(inspPath, "utf8");
+  assert.equal(
+    raw.includes("export interface ReviewHunkRecord"),
+    false,
+    "inspector/types.ts must re-export ReviewHunkRecord from services/ipc/types.ts"
+  );
+  assert.equal(
+    raw.includes("export interface LintIssueRecord"),
+    false,
+    "inspector/types.ts must re-export LintIssueRecord from services/ipc/types.ts"
+  );
+
+  // Extract pure helper functions via lightweight JS transform
+  const helperSlice = raw.slice(raw.indexOf("export function parseGuardFlags"));
+  const js = helperSlice
+    .replace(/export\s+function\s+/g, "function ")
+    .replace(/:\s*\{[\s\S]*?\}\s*\{/g, " {")
+    .replace(/:\s*string\[\]/g, "")
+    .replace(/:\s*(string|number|boolean)/g, "")
+    .replace(/:\s*unknown/g, "")
+    .replace(/\(item\):\s*item is string\s*=>/g, "(item) =>");
+  const mod = new Function(
+    `${js}\nreturn { parseGuardFlags, requiresHumanVerification, getSeverityRank, formatGuardNotice };`
+  )();
+
+  assert.equal(mod.requiresHumanVerification('["FACT_DRIFT_BLOCKED"]'), true);
+  assert.equal(mod.requiresHumanVerification("[]"), false);
+  assert.ok(mod.formatGuardNotice('["FACT_DRIFT_BLOCKED"]').includes("核对"));
+  assert.ok(mod.getSeverityRank("ERROR") < mod.getSeverityRank("WARN"));
+  assert.ok(mod.getSeverityRank("WARN") < mod.getSeverityRank("INFO"));
+});
+
+await test("Phase 3: ai-assistant/revisions/inspector enforce monochrome CSS, zero JSX in .ts, and zero jargon", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const dirs = ["ai-assistant", "revisions", "inspector"].map((d) =>
+    path.join(srcRoot, "features", d)
+  );
+  for (const dir of dirs) {
+    assert.equal(fs.existsSync(dir), true, `Missing Phase 3 feature dir: ${dir}`);
+    const cssFiles = walkFiles(dir, [".css"]);
+    for (const file of cssFiles) {
+      const css = fs.readFileSync(file, "utf8").toLowerCase();
+      assert.equal(css.includes("#007aff"), false, `${file} must not use #007AFF`);
+      assert.equal(css.includes("#2563eb"), false, `${file} must not use #2563EB`);
+      assert.equal(css.includes("#3b82f6"), false, `${file} must not use #3B82F6`);
+    }
+    const tsOnlyFiles = walkFiles(dir, [".ts"]);
+    for (const file of tsOnlyFiles) {
+      const code = stripComments(fs.readFileSync(file, "utf8"));
+      assert.equal(
+        /<[A-Za-z][A-Za-z0-9]*[\s/>]/.test(code) && /return\s*\(\s*</.test(code),
+        false,
+        `${path.relative(srcRoot, file)} (.ts) must not contain JSX`
+      );
+    }
+  }
+});
+
+// =========================================================================
+// Wave 2 Production Regression Gates
+// =========================================================================
+await test("Wave 2: WritePage uses 'default' slot in single mode and allows keyless Ollama/loopback", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const writePage = fs.readFileSync(
+    path.join(srcRoot, "features/workspace/WritePage.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    writePage.includes('writerSlotId: slotMode === "single" ? "default" : "writing"'),
+    "single slotMode must use 'default' writerSlotId"
+  );
+  assert.ok(
+    writePage.includes('utilitySlotId: slotMode === "single" ? "default" : "utility"'),
+    "single slotMode must use 'default' utilitySlotId"
+  );
+  assert.ok(
+    writePage.includes('presetId === "ollama"') &&
+      writePage.includes("http://localhost") &&
+      writePage.includes("http://127.0.0.1") &&
+      writePage.includes("http://[::1]"),
+    "isKeylessLocal must detect Ollama and loopback endpoints"
+  );
+  assert.ok(
+    writePage.includes("recordDailyWordDelta"),
+    "WritePage must call recordDailyWordDelta when words change"
+  );
+  assert.ok(
+    writePage.includes("onRetrySave"),
+    "WritePage must wire onRetrySave to StatusBar"
+  );
+});
+
+await test("Wave 2: useSilentAutosave deletes pending entry only after commitBeatContent succeeds", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const hookSrc = fs.readFileSync(
+    path.join(srcRoot, "features/editor/useSilentAutosave.ts"),
+    "utf8"
+  );
+  const commitIdx = hookSrc.indexOf("await commitBeatContent(");
+  const deleteIdx = hookSrc.indexOf("pendingRef.current.delete(");
+  assert.ok(commitIdx > 0 && deleteIdx > 0, "Expected commitBeatContent and pendingRef.delete");
+  assert.ok(
+    deleteIdx > commitIdx,
+    "pendingRef.current.delete must execute AFTER await commitBeatContent succeeds"
+  );
+  assert.ok(
+    hookSrc.includes("pendingFlushAgainRef"),
+    "useSilentAutosave must loop concurrent flush requests via pendingFlushAgainRef"
+  );
+  assert.ok(
+    hookSrc.includes("beforeunload"),
+    "useSilentAutosave must flush pending edits on beforeunload"
+  );
+  assert.ok(
+    hookSrc.includes("retryFlush"),
+    "useSilentAutosave must export retryFlush"
+  );
+});
+
+await test("Wave 2: AppShell mounts ErrorBoundary and ToastStack pause/resume handlers", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const shell = fs.readFileSync(path.join(srcRoot, "app/AppShell.tsx"), "utf8");
+  assert.ok(shell.includes("<ErrorBoundary>"), "AppShell must wrap root in <ErrorBoundary>");
+  assert.ok(shell.includes("onPause={pauseToast}"), "ToastStack must wire onPause");
+  assert.ok(shell.includes("onResume={resumeToast}"), "ToastStack must wire onResume");
+
+  const palette = fs.readFileSync(
+    path.join(srcRoot, "app/CommandPalette.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    palette.includes("catch (err)") && palette.includes('tone: "error"'),
+    "CommandPalette must catch load errors and show an error toast"
+  );
+});
+
+await test("Wave 2: saveTextFile, listAllProjectBeats, and cancelActiveStream are wired end-to-end", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const ws = fs.readFileSync(
+    path.join(srcRoot, "services/ipc/workspace.ts"),
+    "utf8"
+  );
+  assert.ok(ws.includes("export async function listAllProjectBeats("));
+  assert.ok(ws.includes("export function cancelActiveStream("));
+  assert.ok(ws.includes("export function saveTextFile("));
+  assert.ok(
+    ws.includes("cancelActiveStream().catch(() => {})"),
+    "runBeatWriterStream must call cancelActiveStream on abort"
+  );
+
+  const mock = fs.readFileSync(
+    path.join(srcRoot, "services/ipc/mockBackend.ts"),
+    "utf8"
+  );
+  assert.ok(mock.includes('case "list_all_project_beats"'));
+  assert.ok(mock.includes('case "cancel_active_stream"'));
+  assert.ok(mock.includes('case "save_text_file"'));
+
+  const outline = fs.readFileSync(
+    path.join(srcRoot, "features/outline/OutlinePage.tsx"),
+    "utf8"
+  );
+  assert.ok(outline.includes("listAllProjectBeats(bookId)"));
+
+  const exp = fs.readFileSync(
+    path.join(srcRoot, "features/export/ExportPage.tsx"),
+    "utf8"
+  );
+  assert.ok(exp.includes("listAllProjectBeats(bookId)"));
+  assert.ok(exp.includes("saveTextFile("));
+  assert.ok(exp.includes("30_000"));
+  assert.ok(exp.includes("10_000"), "Blob revokeObjectURL should be delayed 10s");
+});
+
+await test("Wave 2: ImportBookWizard supports GBK & prologue preservation; updater.ts has zero raw jargon", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const importerPath = path.join(srcRoot, "features/library/ImportBookWizard.tsx");
+  const importer = fs.readFileSync(importerPath, "utf8");
+  assert.ok(
+    importer.toLowerCase().includes("gbk"),
+    "ImportBookWizard must handle GBK decoding"
+  );
+  assert.ok(
+    importer.includes("序章") || importer.includes("楔子") || importer.toLowerCase().includes("prologue"),
+    "ImportBookWizard must preserve prologue/preface content"
+  );
+
+  const updater = fs.readFileSync(path.join(srcRoot, "utils/updater.ts"), "utf8");
+  const chineseQuoted = updater.match(/"[^"]*[\u4e00-\u9fa5][^"]*"/g) ?? [];
+  for (const s of chineseQuoted) {
+    assert.equal(
+      /minisign|latest\.json|pubkey|endpoint/i.test(s),
+      false,
+      `updater.ts user-facing message must not expose dev jargon: ${s}`
+    );
+  }
+});
+
 console.log(`\nALL ${passed} FRONTEND UNIT TESTS PASSED.`);
+

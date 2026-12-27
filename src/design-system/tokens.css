@@ -1,0 +1,164 @@
+/* ==========================================================================
+ * DCS Studio v2.1 — Apple Monochrome Design Tokens (Greenfield)
+ * Pure Black/White inversion + Warm Paper + Micro semantic dots only.
+ * ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #ffffff;
+  --bg-canvas-elevated: #fafafc;
+  --bg-sidebar: rgba(245, 245, 247, 0.82);
+  --bg-toolbar: rgba(255, 255, 255, 0.84);
+  --bg-card: #ffffff;
+  --bg-input: rgba(0, 0, 0, 0.04);
+  --bg-hover: rgba(0, 0, 0, 0.045);
+  --bg-active: rgba(0, 0, 0, 0.08);
+  --bg-segmented-track: rgba(0, 0, 0, 0.06);
+  --bg-segmented-thumb: #1d1d1f;
+  --bg-backdrop: rgba(0, 0, 0, 0.28);
+
+  --text-primary: #1d1d1f;
+  --text-secondary: #515154;
+  --text-tertiary: #86868b;
+  --text-on-accent: #ffffff;
+
+  --border-subtle: rgba(0, 0, 0, 0.07);
+  --border-default: rgba(0, 0, 0, 0.12);
+  --border-strong: rgba(0, 0, 0, 0.22);
+
+  --btn-primary-bg: #1d1d1f;
+  --btn-primary-bg-hover: #000000;
+  --btn-primary-text: #ffffff;
+  --btn-secondary-bg: rgba(0, 0, 0, 0.05);
+  --btn-secondary-bg-hover: rgba(0, 0, 0, 0.09);
+  --btn-secondary-text: #1d1d1f;
+
+  --semantic-red: #ff3b30;
+  --semantic-red-soft: rgba(255, 59, 48, 0.08);
+  --semantic-red-border: rgba(255, 59, 48, 0.28);
+  --semantic-amber: #ff9500;
+  --semantic-amber-soft: rgba(255, 149, 0, 0.09);
+  --semantic-amber-border: rgba(255, 149, 0, 0.30);
+  --semantic-green: #30d158;
+  --semantic-green-soft: rgba(48, 209, 88, 0.09);
+  --semantic-green-border: rgba(48, 209, 88, 0.28);
+
+  --progress-track: rgba(0, 0, 0, 0.08);
+  --progress-fill: #1d1d1f;
+  --glass-blur: blur(20px) saturate(180%);
+  --shadow-popover: 0 12px 36px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --shadow-cover: 0 4px 16px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --focus-ring: 0 0 0 2px rgba(29, 29, 31, 0.28);
+}
+
+[data-theme="paper"] {
+  --bg-canvas: #f8f4ec;
+  --bg-canvas-elevated: #f1ebe0;
+  --bg-sidebar: rgba(238, 231, 217, 0.86);
+  --bg-toolbar: rgba(248, 244, 236, 0.88);
+  --bg-card: #fcf9f3;
+  --bg-input: rgba(44, 38, 28, 0.05);
+  --bg-hover: rgba(44, 38, 28, 0.05);
+  --bg-active: rgba(44, 38, 28, 0.09);
+  --bg-segmented-track: rgba(44, 38, 28, 0.07);
+  --bg-segmented-thumb: #2c261c;
+  --bg-backdrop: rgba(44, 38, 28, 0.30);
+
+  --text-primary: #2c261c;
+  --text-secondary: #5a5144;
+  --text-tertiary: #8b8172;
+  --text-on-accent: #f8f4ec;
+
+  --border-subtle: rgba(44, 38, 28, 0.08);
+  --border-default: rgba(44, 38, 28, 0.14);
+  --border-strong: rgba(44, 38, 28, 0.24);
+
+  --btn-primary-bg: #2c261c;
+  --btn-primary-bg-hover: #1a1610;
+  --btn-primary-text: #f8f4ec;
+  --btn-secondary-bg: rgba(44, 38, 28, 0.06);
+  --btn-secondary-bg-hover: rgba(44, 38, 28, 0.10);
+  --btn-secondary-text: #2c261c;
+
+  --progress-track: rgba(44, 38, 28, 0.10);
+  --progress-fill: #2c261c;
+  --shadow-popover: 0 12px 36px rgba(44, 38, 28, 0.12), 0 0 0 0.5px rgba(44, 38, 28, 0.10);
+  --shadow-modal: 0 24px 64px rgba(44, 38, 28, 0.18), 0 0 0 0.5px rgba(44, 38, 28, 0.10);
+  --shadow-cover: 0 4px 16px rgba(44, 38, 28, 0.07), 0 0 0 0.5px rgba(44, 38, 28, 0.10);
+  --focus-ring: 0 0 0 2px rgba(44, 38, 28, 0.25);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #111113;
+  --bg-canvas-elevated: #1a1a1d;
+  --bg-sidebar: rgba(28, 28, 30, 0.84);
+  --bg-toolbar: rgba(17, 17, 19, 0.84);
+  --bg-card: #1c1c1e;
+  --bg-input: rgba(255, 255, 255, 0.07);
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(255, 255, 255, 0.11);
+  --bg-segmented-track: rgba(255, 255, 255, 0.08);
+  --bg-segmented-thumb: #f5f5f7;
+  --bg-backdrop: rgba(0, 0, 0, 0.55);
+
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --text-tertiary: #6e6e73;
+  --text-on-accent: #111113;
+
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
+
+  --btn-primary-bg: #f5f5f7;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-text: #111113;
+  --btn-secondary-bg: rgba(255, 255, 255, 0.08);
+  --btn-secondary-bg-hover: rgba(255, 255, 255, 0.14);
+  --btn-secondary-text: #f5f5f7;
+
+  --semantic-red: #ff453a;
+  --semantic-red-soft: rgba(255, 69, 58, 0.10);
+  --semantic-red-border: rgba(255, 69, 58, 0.34);
+  --semantic-amber: #ff9f0a;
+  --semantic-amber-soft: rgba(255, 159, 10, 0.10);
+  --semantic-amber-border: rgba(255, 159, 10, 0.34);
+  --semantic-green: #30d158;
+  --semantic-green-soft: rgba(48, 209, 88, 0.10);
+  --semantic-green-border: rgba(48, 209, 88, 0.32);
+
+  --progress-track: rgba(255, 255, 255, 0.10);
+  --progress-fill: #f5f5f7;
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.65), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --shadow-cover: 0 6px 20px rgba(0, 0, 0, 0.38), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  --focus-ring: 0 0 0 2px rgba(245, 245, 247, 0.35);
+}
+
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  --font-editor-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans CJK SC", sans-serif;
+  --font-editor-serif: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC",
+    "STSong", "SimSun", Georgia, serif;
+
+  --editor-font-family: var(--font-editor-serif);
+  --editor-font-size: 18px;
+  --editor-line-height: 1.85;
+  --editor-measure: 700px;
+  --editor-paragraph-gap: 1.15em;
+  --editor-text-indent: 2em;
+
+  --topbar-height: 48px;
+  --statusbar-height: 26px;
+  --library-sidebar-width: 220px;
+  --sidebar-width: 240px;
+  --inspector-width: 320px;
+  --dot-size: 6px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+}

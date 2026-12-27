@@ -4,6 +4,8 @@ use std::sync::RwLock;
 
 use thiserror::Error;
 
+const KEYRING_SERVICE: &str = "com.dcs.studio";
+
 #[derive(Debug, Error)]
 pub enum SecretStoreError {
     #[error("invalid secret slot id: {0}")]
@@ -37,11 +39,12 @@ fn env_var_name(normalized_slot: &str) -> String {
     )
 }
 
+fn keyring_account(normalized_slot: &str) -> String {
+    format!("slot:{normalized_slot}")
+}
+
 /// Abstract BYOK secret store.
 /// API keys MUST NEVER be returned to the frontend WebView or written into `.nproj` / SQLite.
-///
-/// An OS Keychain adapter (macOS Keychain / Windows Credential Manager / Linux Secret Service)
-/// can implement this trait as a drop-in backend without changing any Tauri IPC signature.
 pub trait SecretStore: Send + Sync {
     fn set_secret(&self, slot_id: &str, secret: &str) -> Result<(), SecretStoreError>;
     fn get_secret(&self, slot_id: &str) -> Result<Option<String>, SecretStoreError>;
@@ -52,9 +55,11 @@ pub trait SecretStore: Send + Sync {
     }
 }
 
-/// Local isolated secret store:
-/// 1. Checks in-memory vault (populated via `save_api_key` IPC, never persisted to `.nproj`).
-/// 2. Falls back to process environment variable `DCS_API_KEY_<SLOT>`.
+/// Local isolated secret store backed by OS Keychain + in-memory cache:
+/// - Writes persist to both OS Keychain (`com.dcs.studio` / `slot:<id>`) and memory cache.
+/// - Reads check memory cache -> OS Keychain -> `DCS_API_KEY_<SLOT>` env var.
+/// - Deletes remove from both OS Keychain and memory cache.
+/// - Headless Linux CI / unavailable keyring gracefully degrades to in-memory without panicking.
 ///
 /// `Debug` is manually implemented to guarantee plaintext keys are never logged.
 pub struct LocalIsolatedSecretStore {
@@ -91,6 +96,11 @@ impl SecretStore for LocalIsolatedSecretStore {
         if trimmed.is_empty() {
             return Err(SecretStoreError::EmptySecret);
         }
+        // Persist to OS Keychain best-effort; never panic or log plaintext secret on headless CI.
+        let account = keyring_account(&normalized);
+        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &account) {
+            let _ = entry.set_password(trimmed);
+        }
         let mut guard = self
             .vault
             .write()
@@ -101,15 +111,31 @@ impl SecretStore for LocalIsolatedSecretStore {
 
     fn get_secret(&self, slot_id: &str) -> Result<Option<String>, SecretStoreError> {
         let normalized = validate_slot_id(slot_id)?;
-        let guard = self
-            .vault
-            .read()
-            .map_err(|_| SecretStoreError::LockPoisoned)?;
-        if let Some(val) = guard.get(&normalized) {
-            return Ok(Some(val.clone()));
+        {
+            let guard = self
+                .vault
+                .read()
+                .map_err(|_| SecretStoreError::LockPoisoned)?;
+            if let Some(val) = guard.get(&normalized) {
+                return Ok(Some(val.clone()));
+            }
         }
-        drop(guard);
 
+        // Check OS Keychain next; cache back in memory if found.
+        let account = keyring_account(&normalized);
+        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &account) {
+            if let Ok(pw) = entry.get_password() {
+                let trimmed = pw.trim();
+                if !trimmed.is_empty() {
+                    if let Ok(mut guard) = self.vault.write() {
+                        guard.insert(normalized.clone(), trimmed.to_string());
+                    }
+                    return Ok(Some(trimmed.to_string()));
+                }
+            }
+        }
+
+        // Fall back to process environment variable `DCS_API_KEY_<SLOT>`.
         let key_name = env_var_name(&normalized);
         match std::env::var(&key_name) {
             Ok(v) if !v.trim().is_empty() => Ok(Some(v.trim().to_string())),
@@ -119,6 +145,10 @@ impl SecretStore for LocalIsolatedSecretStore {
 
     fn delete_secret(&self, slot_id: &str) -> Result<(), SecretStoreError> {
         let normalized = validate_slot_id(slot_id)?;
+        let account = keyring_account(&normalized);
+        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &account) {
+            let _ = entry.delete_credential();
+        }
         let mut guard = self
             .vault
             .write()
@@ -126,4 +156,9 @@ impl SecretStore for LocalIsolatedSecretStore {
         guard.remove(&normalized);
         Ok(())
     }
+}
+
+/// Convenience helper for removing a stored API key by slot identifier.
+pub fn delete_api_key(store: &dyn SecretStore, slot_id: &str) -> Result<(), SecretStoreError> {
+    store.delete_secret(slot_id)
 }

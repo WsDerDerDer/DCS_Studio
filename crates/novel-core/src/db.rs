@@ -9,6 +9,13 @@ use crate::canonical::{canonicalize, count_novel_words, sha256_hex};
 use crate::compiler::CompiledStateEvent;
 
 const INIT_MIGRATION_SQL: &str = include_str!("../migrations/0001_v1_2_init.sql");
+const V2_WORKSPACE_ALTER_TARGET_WC_SQL: &str =
+    "ALTER TABLE chapters ADD COLUMN target_word_count INTEGER;";
+const V2_WORKSPACE_MIGRATION_SQL: &str = include_str!("../migrations/0002_v2_0_workspace.sql");
+const V2_1_HARDENING_ALTER_POV_SQL: &str = "ALTER TABLE beats ADD COLUMN pov_entity_id TEXT;";
+const V2_1_HARDENING_ALTER_LOC_SQL: &str =
+    "ALTER TABLE beats ADD COLUMN location_entity_id TEXT;";
+const V2_1_HARDENING_MIGRATION_SQL: &str = include_str!("../migrations/0003_v2_1_prod_hardening.sql");
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -59,7 +66,39 @@ impl NovelDb {
              PRAGMA temp_store = MEMORY;",
         )?;
         conn.execute_batch(INIT_MIGRATION_SQL)?;
+        let has_target_word_count = Self::has_column(&conn, "chapters", "target_word_count")?;
+        if has_target_word_count {
+            let idempotent_sql =
+                V2_WORKSPACE_MIGRATION_SQL.replace(V2_WORKSPACE_ALTER_TARGET_WC_SQL, "");
+            conn.execute_batch(&idempotent_sql)?;
+        } else {
+            conn.execute_batch(V2_WORKSPACE_MIGRATION_SQL)?;
+        }
+        let has_pov = Self::has_column(&conn, "beats", "pov_entity_id")?;
+        let has_loc = Self::has_column(&conn, "beats", "location_entity_id")?;
+        let mut hardening_sql = V2_1_HARDENING_MIGRATION_SQL.to_string();
+        if has_pov {
+            hardening_sql = hardening_sql.replace(V2_1_HARDENING_ALTER_POV_SQL, "");
+        }
+        if has_loc {
+            hardening_sql = hardening_sql.replace(V2_1_HARDENING_ALTER_LOC_SQL, "");
+        }
+        if !hardening_sql.trim().is_empty() {
+            conn.execute_batch(&hardening_sql)?;
+        }
         Ok(Self { conn })
+    }
+
+    fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, DbError> {
+        let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(1)?;
+            if name == column {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub fn conn(&self) -> &Connection {
@@ -103,14 +142,20 @@ impl NovelDb {
         now_ms: i64,
     ) -> Result<String, DbError> {
         let tx = self.conn.transaction()?;
-        let (actual_hash, conflict_state, beat_pinned, chapter_pinned): (String, String, i64, i64) =
-            tx.query_row(
-                "SELECT b.content_hash, b.conflict_state, b.is_pinned, c.is_pinned
+        let (project_id, actual_hash, conflict_state, beat_pinned, chapter_pinned): (
+            String,
+            String,
+            String,
+            i64,
+            i64,
+        ) = tx
+            .query_row(
+                "SELECT b.project_id, b.content_hash, b.conflict_state, b.is_pinned, c.is_pinned
                  FROM beats b
                  JOIN chapters c ON c.id = b.chapter_id
                  WHERE b.id = ?1",
                 params![beat_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?
             .ok_or_else(|| DbError::NotFound(beat_id.to_string()))?;
@@ -145,6 +190,7 @@ impl NovelDb {
             return Err(DbError::NotFound(beat_id.to_string()));
         }
         tx.execute("DELETE FROM beat_drafts WHERE beat_id = ?1", params![beat_id])?;
+        crate::fts::update_beat_fts_conn(&tx, &project_id, beat_id)?;
         tx.commit()?;
         Ok(new_hash)
     }
@@ -231,6 +277,7 @@ impl NovelDb {
             params![beat_id],
         )?;
         tx.execute("DELETE FROM beat_drafts WHERE beat_id = ?1", params![beat_id])?;
+        crate::fts::delete_beat_fts_conn(&tx, beat_id)?;
         tx.commit()?;
         Ok(())
     }

@@ -3,7 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DCS Studio — Director-Crew Studio (v1.0-alpha)</title>
+    <title>DCS Studio</title>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("dcs-theme") || "system";
+          var paper = localStorage.getItem("dcs-paper") === "true";
+          var resolved = pref;
+          if (pref === "system") {
+            resolved =
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : paper
+                  ? "paper"
+                  : "light";
+          } else if (pref === "light" && paper) {
+            resolved = "paper";
+          }
+          document.documentElement.setAttribute("data-theme", resolved);
+          document.documentElement.setAttribute("data-paper", paper ? "true" : "false");
+        } catch (_err) {
+          document.documentElement.setAttribute("data-theme", "light");
+          document.documentElement.setAttribute("data-paper", "false");
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
