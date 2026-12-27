@@ -1,14 +1,24 @@
 import type { SettingsTabId } from "../features/settings/SettingsPage";
 
-export type BookSection = "write" | "outline" | "bible" | "tracking" | "export";
+export type BookSection =
+  | "write"
+  | "outline"
+  | "bible"
+  | "vault"
+  | "tracking"
+  | "export";
 
 export type AppRoute =
   | { name: "library" }
+  | { name: "vault" }
   | { name: "book"; bookId: string; section: BookSection }
   | { name: "settings"; tab: SettingsTabId };
 
 export function parseRoute(path: string): AppRoute {
   const clean = path.trim() || "/library";
+  if (clean === "/vault" || clean.startsWith("/vault/")) {
+    return { name: "vault" };
+  }
   if (clean.startsWith("/settings")) {
     const seg = clean.split("/")[2] as SettingsTabId | undefined;
     const valid: SettingsTabId[] = [
@@ -24,7 +34,7 @@ export function parseRoute(path: string): AppRoute {
     };
   }
   const bookMatch = clean.match(
-    /^\/books\/([^/]+)\/(write|outline|bible|tracking|export)$/
+    /^\/books\/([^/]+)\/(write|outline|bible|vault|tracking|export)$/
   );
   if (bookMatch) {
     return {
@@ -38,6 +48,7 @@ export function parseRoute(path: string): AppRoute {
 
 export function formatRoute(route: AppRoute): string {
   if (route.name === "library") return "/library";
+  if (route.name === "vault") return "/vault";
   if (route.name === "settings") return `/settings/${route.tab}`;
   return `/books/${route.bookId}/${route.section}`;
 }

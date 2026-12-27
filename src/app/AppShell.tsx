@@ -10,6 +10,7 @@ import {
   SettingsPage,
   type SettingsTabId,
 } from "../features/settings/SettingsPage";
+import { VaultPage } from "../features/vault/VaultPage";
 import { WritePage } from "../features/workspace/WritePage";
 import { useToastStore } from "../stores/useToastStore";
 import { useWorkspaceStore } from "../stores/useWorkspaceStore";
@@ -30,6 +31,8 @@ function AppShellInner() {
   const commandPaletteOpen = useWorkspaceStore((s) => s.commandPaletteOpen);
   const setCommandPaletteOpen = useWorkspaceStore((s) => s.setCommandPaletteOpen);
   const toggleZenMode = useWorkspaceStore((s) => s.toggleZenMode);
+  const setInspectorOpen = useWorkspaceStore((s) => s.setInspectorOpen);
+  const setInspectorTab = useWorkspaceStore((s) => s.setInspectorTab);
   const setActiveProject = useWorkspaceStore((s) => s.setActiveProject);
   const setActiveChapter = useWorkspaceStore((s) => s.setActiveChapter);
   const setAnchorBeat = useWorkspaceStore((s) => s.setAnchorBeat);
@@ -59,7 +62,7 @@ function AppShellInner() {
     [route, setActiveProject, setActiveChapter, setAnchorBeat]
   );
 
-  // Global shortcuts: Ctrl/⌘+K (palette), Ctrl/⌘+, (settings), Ctrl/⌘+. (zen)
+  // Global shortcuts: Ctrl/⌘+K (palette), Ctrl/⌘+, (settings), Ctrl/⌘+. (zen), Ctrl/⌘+Shift+R (vault inspector in write)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return;
@@ -73,11 +76,25 @@ function AppShellInner() {
       } else if (key === ".") {
         e.preventDefault();
         toggleZenMode();
+      } else if (e.shiftKey && key === "r") {
+        if (route.name === "book" && route.section === "write") {
+          e.preventDefault();
+          setInspectorOpen(true);
+          setInspectorTab("vault");
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [commandPaletteOpen, setCommandPaletteOpen, navigate, toggleZenMode]);
+  }, [
+    commandPaletteOpen,
+    setCommandPaletteOpen,
+    navigate,
+    toggleZenMode,
+    route,
+    setInspectorOpen,
+    setInspectorTab,
+  ]);
 
   // Silent background update check 5 seconds after launch.
   useEffect(() => {
@@ -119,7 +136,12 @@ function AppShellInner() {
               tab: (tab as SettingsTabId) || "appearance",
             })
           }
+          onOpenVault={() => navigate({ name: "vault" })}
         />
+      ) : null}
+
+      {route.name === "vault" ? (
+        <VaultPage onBackToLibrary={() => navigate({ name: "library" })} />
       ) : null}
 
       {route.name === "settings" ? (
@@ -162,6 +184,8 @@ function AppShellInner() {
                 openInWrite(route.bookId, chapterId, beatId)
               }
             />
+          ) : route.section === "vault" ? (
+            <VaultPage bookId={route.bookId} />
           ) : route.section === "tracking" ? (
             <ForeshadowingPage
               bookId={route.bookId}
@@ -178,6 +202,7 @@ function AppShellInner() {
       <CommandPalette
         open={commandPaletteOpen}
         activeBookId={activeBookId}
+        activeSection={route.name === "book" ? route.section : undefined}
         onClose={() => setCommandPaletteOpen(false)}
         onNavigate={navigate}
       />

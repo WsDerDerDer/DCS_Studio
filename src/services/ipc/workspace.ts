@@ -16,14 +16,24 @@ import {
   type ExportProjectOptions,
   type ForeshadowingRecord,
   type FtsSearchHit,
+  type LinkedResearchNoteRecord,
   type LintIssueRecord,
   type MergeBeatResult,
   type ModelEndpointConfig,
+  type OrganizedResearchDraft,
   type PolishDriftViolation,
   type ProbeResult,
   type ProjectRecord,
   type ProjectSettings,
   type ProjectStatus,
+  type PublicRefHit,
+  type ResearchCredibility,
+  type ResearchLinkRecord,
+  type ResearchLinkTargetKind,
+  type ResearchNoteRecord,
+  type ResearchScope,
+  type ResearchSearchHit,
+  type ResearchSourceKind,
   type ReviewHunkRecord,
   type RustProjectStatus,
   type SavedFileResult,
@@ -35,7 +45,9 @@ import {
   type UpdateProjectInput,
   type UpsertEntityInput,
   type UpsertForeshadowingInput,
+  type UpsertResearchNoteInput,
   type UsageSummary,
+  type WebExtractResult,
   type WorkspaceBeatRecord,
   type WorkspaceChapterRecord,
   type WorkspaceProjectRecord,
@@ -856,3 +868,251 @@ export function getUsageSummary(
     days,
   });
 }
+
+// =============================================================================
+// Phase 4 / v2.2: Research Vault (18 IPC Wrappers)
+// =============================================================================
+
+export interface ListResearchNotesParams {
+  projectId?: string | null;
+  includeGlobal?: boolean;
+  scopeFilter?: ResearchScope | null;
+  category?: string | null;
+  tag?: string | null;
+  credibility?: ResearchCredibility | null;
+  starredOnly?: boolean;
+  limit?: number;
+}
+
+export async function listResearchNotes(
+  params: ListResearchNotesParams = {}
+): Promise<ResearchNoteRecord[]> {
+  const includeGlobal =
+    params.includeGlobal !== undefined
+      ? params.includeGlobal
+      : params.scopeFilter === "BOOK"
+        ? false
+        : true;
+  const rows = await invokeIpc<ResearchNoteRecord[]>("list_research_notes", {
+    projectId: params.projectId ?? null,
+    includeGlobal,
+    category: params.category ?? null,
+    tag: params.tag ?? null,
+    limit: params.limit ?? 200,
+  });
+  return rows.filter((n) => {
+    if (params.scopeFilter === "GLOBAL" && n.scope !== "GLOBAL") return false;
+    if (params.scopeFilter === "BOOK" && n.scope !== "BOOK") return false;
+    if (params.credibility && n.credibility !== params.credibility) return false;
+    if (params.starredOnly && !n.is_starred) return false;
+    return true;
+  });
+}
+
+export function getResearchNote(
+  noteId: string
+): Promise<ResearchNoteRecord | null> {
+  return invokeIpc<ResearchNoteRecord | null>("get_research_note", { noteId });
+}
+
+export function upsertResearchNote(
+  input: UpsertResearchNoteInput
+): Promise<ResearchNoteRecord> {
+  return invokeIpc<ResearchNoteRecord>("upsert_research_note", {
+    input: {
+      id: input.id ?? null,
+      project_id: input.scope === "GLOBAL" ? null : (input.project_id ?? null),
+      scope: input.scope,
+      title: input.title,
+      category: input.category ?? "OTHER",
+      tags_json: input.tags_json ?? "[]",
+      summary: input.summary ?? "",
+      key_points_json: input.key_points_json ?? "[]",
+      excerpts_json: input.excerpts_json ?? "[]",
+      body_md: input.body_md ?? "",
+      source_kind: input.source_kind ?? "MANUAL",
+      source_url:
+        input.source_kind === "AI_DRAFT" ? null : (input.source_url ?? null),
+      source_title: input.source_title ?? null,
+      credibility: input.credibility ?? "NOTE",
+      fetched_at: input.fetched_at ?? null,
+      is_starred: Boolean(input.is_starred),
+    },
+    nowMs: Date.now(),
+  });
+}
+
+export function softDeleteResearchNote(noteId: string): Promise<void> {
+  return invokeIpc<void>("soft_delete_research_note", {
+    noteId,
+    nowMs: Date.now(),
+  });
+}
+
+export function restoreResearchNote(
+  noteId: string
+): Promise<ResearchNoteRecord> {
+  return invokeIpc<ResearchNoteRecord>("restore_research_note", {
+    noteId,
+    nowMs: Date.now(),
+  });
+}
+
+export function hardDeleteResearchNote(noteId: string): Promise<void> {
+  return invokeIpc<void>("hard_delete_research_note", { noteId });
+}
+
+export function listTrashedResearchNotes(
+  projectId?: string | null
+): Promise<ResearchNoteRecord[]> {
+  return invokeIpc<ResearchNoteRecord[]>("list_trashed_research_notes", {
+    projectId: projectId ?? null,
+  });
+}
+
+export function searchResearchNotes(
+  projectId: string | null | undefined,
+  query: string,
+  category?: string | null,
+  limit = 30
+): Promise<ResearchSearchHit[]> {
+  return invokeIpc<ResearchSearchHit[]>("search_research_notes", {
+    projectId: projectId ?? null,
+    query,
+    category: category ?? null,
+    limit,
+  });
+}
+
+export interface LinkResearchNoteParams {
+  noteId: string;
+  projectId: string;
+  targetKind: ResearchLinkTargetKind;
+  targetId: string;
+  isPinned?: boolean;
+  note?: string;
+}
+
+export function linkResearchNote(
+  params: LinkResearchNoteParams
+): Promise<ResearchLinkRecord> {
+  return invokeIpc<ResearchLinkRecord>("link_research_note", {
+    input: {
+      note_id: params.noteId,
+      project_id: params.projectId,
+      target_kind: params.targetKind,
+      target_id: params.targetId,
+      is_pinned: Boolean(params.isPinned),
+      note: params.note ?? "",
+    },
+    nowMs: Date.now(),
+  });
+}
+
+export function unlinkResearchNote(
+  noteId: string,
+  targetKind: ResearchLinkTargetKind,
+  targetId: string
+): Promise<void> {
+  return invokeIpc<void>("unlink_research_note", {
+    noteId,
+    targetKind,
+    targetId,
+  });
+}
+
+export function listLinksForNote(
+  noteId: string
+): Promise<ResearchLinkRecord[]> {
+  return invokeIpc<ResearchLinkRecord[]>("list_links_for_note", { noteId });
+}
+
+export async function listNotesForTarget(
+  projectId: string,
+  targetKind: ResearchLinkTargetKind,
+  targetId: string
+): Promise<ResearchNoteRecord[]> {
+  const rows = await invokeIpc<LinkedResearchNoteRecord[]>(
+    "list_notes_for_target",
+    {
+      projectId,
+      targetKind,
+      targetId,
+    }
+  );
+  return rows.map((r) => r.note);
+}
+
+export async function listPinnedResearchForBeat(
+  projectId: string,
+  chapterId: string | null,
+  beatId: string
+): Promise<ResearchNoteRecord[]> {
+  const rows = await invokeIpc<LinkedResearchNoteRecord[]>(
+    "list_pinned_research_for_beat",
+    {
+      projectId,
+      chapterId: chapterId ?? "",
+      beatId,
+    }
+  );
+  return rows.map((r) => r.note);
+}
+
+export function promoteResearchToEntity(
+  noteId: string,
+  projectId: string,
+  entityType = "OTHER"
+): Promise<EntityRecord> {
+  return invokeIpc<EntityRecord>("promote_research_to_entity", {
+    noteId,
+    projectId,
+    entityType,
+    nowMs: Date.now(),
+  });
+}
+
+export function fetchWebpageExtract(url: string): Promise<WebExtractResult> {
+  return invokeIpc<WebExtractResult>("fetch_webpage_extract", { url });
+}
+
+export function searchPublicReference(
+  query: string,
+  lang = "zh"
+): Promise<PublicRefHit[]> {
+  return invokeIpc<PublicRefHit[]>("search_public_reference", {
+    query,
+    lang,
+  });
+}
+
+export interface OrganizeResearchParams {
+  cfg?: ModelEndpointConfig;
+  slotId?: string;
+  mode: Exclude<ResearchSourceKind, "MANUAL">;
+  rawText: string;
+  sourceUrl?: string | null;
+  sourceTitle?: string | null;
+  hintTopic?: string | null;
+}
+
+export function organizeResearchWithAi(
+  params: OrganizeResearchParams
+): Promise<OrganizedResearchDraft> {
+  return invokeIpc<OrganizedResearchDraft>("organize_research_with_ai", {
+    cfg: params.cfg ?? null,
+    slotId: params.slotId ?? "default",
+    input: {
+      mode: params.mode,
+      raw_text: params.rawText,
+      source_url: params.mode === "AI_DRAFT" ? null : (params.sourceUrl ?? null),
+      source_title: params.sourceTitle ?? null,
+      hint_topic: params.hintTopic ?? null,
+    },
+  });
+}
+
+export function cancelResearchTask(): Promise<boolean> {
+  return invokeIpc<boolean>("cancel_research_task", {});
+}
+

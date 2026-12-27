@@ -44,9 +44,14 @@ const FILTER_ITEMS: { value: LibraryFilter; label: string }[] = [
 export interface LibraryPageProps {
   onOpenBook: (bookId: string) => void;
   onOpenSettings: (tab?: string) => void;
+  onOpenVault?: () => void;
 }
 
-export function LibraryPage({ onOpenBook, onOpenSettings }: LibraryPageProps) {
+export function LibraryPage({
+  onOpenBook,
+  onOpenSettings,
+  onOpenVault,
+}: LibraryPageProps) {
   const { isMac, isWindows, format } = usePlatform();
   const hasAvailableUpdate = useWorkspaceStore((s) => s.hasAvailableUpdate);
   const pushToast = useToastStore((s) => s.pushToast);
@@ -215,6 +220,11 @@ export function LibraryPage({ onOpenBook, onOpenSettings }: LibraryPageProps) {
               { value: "list", label: "列表" },
             ]}
           />
+          {onOpenVault ? (
+            <Button variant="secondary" size="sm" onClick={onOpenVault}>
+              资料库
+            </Button>
+          ) : null}
         </div>
       </header>
 

@@ -16,6 +16,8 @@ const V2_1_HARDENING_ALTER_POV_SQL: &str = "ALTER TABLE beats ADD COLUMN pov_ent
 const V2_1_HARDENING_ALTER_LOC_SQL: &str =
     "ALTER TABLE beats ADD COLUMN location_entity_id TEXT;";
 const V2_1_HARDENING_MIGRATION_SQL: &str = include_str!("../migrations/0003_v2_1_prod_hardening.sql");
+const V2_2_RESEARCH_VAULT_MIGRATION_SQL: &str =
+    include_str!("../migrations/0004_v2_2_research_vault.sql");
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -86,6 +88,7 @@ impl NovelDb {
         if !hardening_sql.trim().is_empty() {
             conn.execute_batch(&hardening_sql)?;
         }
+        conn.execute_batch(V2_2_RESEARCH_VAULT_MIGRATION_SQL)?;
         Ok(Self { conn })
     }
 

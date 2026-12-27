@@ -6,16 +6,24 @@ import type {
   EntityRecord,
   ForeshadowingRecord,
   FtsSearchHit,
+  LinkedResearchNoteRecord,
   LintIssueRecord,
   MergeBeatResult,
   ModelEndpointConfig,
+  OrganizedResearchDraft,
   PolishDriftViolation,
   ProbeResult,
+  PublicRefHit,
+  ResearchLinkRecord,
+  ResearchNoteRecord,
+  ResearchSearchHit,
   ReviewHunkRecord,
   SplitBeatResult,
   UpsertEntityInput,
   UpsertForeshadowingInput,
+  UpsertResearchNoteInput,
   UsageSummary,
+  WebExtractResult,
   WorkspaceBeatRecord,
   WorkspaceChapterRecord,
   WorkspaceProjectRecord,
@@ -47,6 +55,9 @@ interface MockState {
   revisions: BeatRevisionRecord[];
   reviewHunks: ReviewHunkRecord[];
   lintIssues: LintIssueRecord[];
+  researchNotes: ResearchNoteRecord[];
+  researchLinks: ResearchLinkRecord[];
+  researchCancelRequested: boolean;
   drafts: Map<string, BeatDraftRecord>;
   dailyStats: Map<string, DailyWordStatRecord>;
   keySlots: Set<string>;
@@ -611,6 +622,73 @@ const state: MockState = {
       },
     ],
   ]),
+  researchNotes: [
+    {
+      id: "rn_ming_prison",
+      project_id: null,
+      scope: "GLOBAL",
+      title: "明代北镇抚司与诏狱审讯规制",
+      category: "HISTORY",
+      tags_json: JSON.stringify(["明代", "锦衣卫", "刑狱制度"]),
+      summary:
+        "北镇抚司隶属锦衣卫，专司诏狱，不受三法司节制。审讯通常按初讯、覆讯、具奏三层推进，口供需经司官画押后呈报御前或内阁。",
+      key_points_json: JSON.stringify([
+        "北镇抚司独立掌管诏狱，直承旨意办案，与常规刑部大牢分离。",
+        "羁押与审讯多在夜间进行，灯火、铁链与木匣文书构成典型衙署氛围。",
+        "定案文书需附亲笔供状与见证画押，若无实证常以留置复查拖延结案。",
+      ]),
+      excerpts_json: JSON.stringify([
+        {
+          quote: "北镇抚司专理诏狱，凡敕下罪囚，悉由本司推鞫，不复移送法司。",
+          note: "可用于交代人物为何无法通过普通衙门申冤。",
+        },
+      ]),
+      body_md:
+        "### 机构背景\n北镇抚司是明代锦衣卫下设机构，掌管皇帝直接交付的重大案件（即“诏狱”）。\n\n### 写作细节参考\n- **环境质感**：石砌廊道潮湿阴冷，气味混杂着松烟墨、桐油与铁锈。\n- **程序节奏**：先核验腰牌与提审签，再入堂录口供，切忌写成随意动刑无文书记录。\n- **通用适用性**：可作为古风、仙侠、权谋题材中高压审讯场景的制度原型。",
+      source_kind: "WEB_FETCH",
+      source_url: "https://zh.wikipedia.org/wiki/%E9%8C%A6%E8%A1%A3%E8%A1%9B",
+      source_title: "锦衣卫 - 维基百科",
+      credibility: "VERIFIED",
+      fetched_at: now - 86_400_000 * 3,
+      is_starred: true,
+      deleted_at: null,
+      updated_hlc: initHlc,
+      created_at: now - 86_400_000 * 3,
+      updated_at: now - 86_400_000 * 2,
+      link_count: 0,
+    },
+    {
+      id: "rn_cold_iron",
+      project_id: "proj_hanyuan",
+      scope: "BOOK",
+      title: "低温环境下的金属脆断与淬火质感",
+      category: "MILITARY",
+      tags_json: JSON.stringify(["锻造", "寒铁", "剑修细节"]),
+      summary:
+        "高碳钢在严寒环境中韧性下降，剧烈碰撞时易出现微裂纹与清脆异响。描写寒铁剑交锋时，可结合霜雾凝结、护手冻手与鸣音变尖等感官细节。",
+      key_points_json: JSON.stringify([
+        "金属低温脆化会让刃口敲击声比常温更清越、余韵更短。",
+        "水淬与油淬形成的刃纹不同，寒泉急淬易产生细密冰裂纹。",
+        "赤手久握极寒剑柄会导致指节僵硬，需要布条缠柄或运功隔绝。",
+      ]),
+      excerpts_json: JSON.stringify([]),
+      body_md:
+        "### 感官考据\n在撰写《寒渊剑纪》第 1–2 章剑冢与寒铁试锋时参考：\n1. 出鞘瞬间的霜汽会先沿着血槽凝成细白线。\n2. 剑锋相击时火星更少、声音偏清脆金属啸音。\n3. 避免“一剑斩断精钢如豆腐”的失真表达，强调震感沿虎口回传。",
+      source_kind: "MANUAL",
+      source_url: null,
+      source_title: "个人冶金笔记",
+      credibility: "NOTE",
+      fetched_at: null,
+      is_starred: false,
+      deleted_at: null,
+      updated_hlc: initHlc,
+      created_at: now - 86_400_000,
+      updated_at: now - 1_800_000,
+      link_count: 0,
+    },
+  ],
+  researchLinks: [],
+  researchCancelRequested: false,
   keySlots: new Set(),
 };
 
@@ -1669,6 +1747,559 @@ export async function invokeMock<T>(
         ],
       };
       return summary as T;
+    }
+
+    // =========================================================================
+    // Phase 4 / v2.2: Research Vault (18 Mock Commands)
+    // =========================================================================
+
+    case "list_research_notes": {
+      const projectId =
+        typeof args.projectId === "string" && args.projectId.trim()
+          ? args.projectId
+          : null;
+      const includeGlobal =
+        args.includeGlobal !== undefined ? Boolean(args.includeGlobal) : true;
+      const category =
+        typeof args.category === "string" && args.category.trim()
+          ? args.category
+          : null;
+      const tag =
+        typeof args.tag === "string" && args.tag.trim()
+          ? args.tag.trim().toLowerCase()
+          : null;
+      const limit = Number(args.limit ?? 200);
+
+      const activeProjIds = new Set(
+        state.projects.filter((p) => p.deleted_at === null).map((p) => p.id)
+      );
+
+      const rows = state.researchNotes
+        .filter((n) => {
+          if (n.deleted_at !== null) return false;
+          if (n.scope === "GLOBAL") {
+            if (!includeGlobal) return false;
+          } else {
+            if (!projectId || n.project_id !== projectId) return false;
+            if (!n.project_id || !activeProjIds.has(n.project_id)) return false;
+          }
+          if (category && n.category !== category) return false;
+          if (tag && !n.tags_json.toLowerCase().includes(tag)) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          if (a.is_starred !== b.is_starred) return a.is_starred ? -1 : 1;
+          return b.updated_at - a.updated_at;
+        })
+        .slice(0, limit)
+        .map((n) => ({
+          ...n,
+          link_count: state.researchLinks.filter((l) => l.note_id === n.id)
+            .length,
+        }));
+      return rows as T;
+    }
+
+    case "get_research_note": {
+      const noteId = String(args.noteId ?? "");
+      const found = state.researchNotes.find(
+        (n) => n.id === noteId && n.deleted_at === null
+      );
+      return (found ? { ...found } : null) as T;
+    }
+
+    case "upsert_research_note": {
+      const input = (args.input ?? {}) as UpsertResearchNoteInput;
+      const scope = input.scope === "GLOBAL" ? "GLOBAL" : "BOOK";
+      const projectId = scope === "GLOBAL" ? null : (input.project_id ?? null);
+      if (scope === "BOOK" && !projectId) {
+        throw new Error("本书资料必须关联作品");
+      }
+      const sourceKind = input.source_kind ?? "MANUAL";
+      const safeSourceUrl =
+        sourceKind === "AI_DRAFT" ? null : (input.source_url ?? null);
+      const safeCredibility =
+        sourceKind === "AI_DRAFT"
+          ? "AI_DRAFT"
+          : (input.credibility ??
+            (sourceKind === "WEB_FETCH" ? "VERIFIED" : "NOTE"));
+
+      const existing = input.id
+        ? state.researchNotes.find((n) => n.id === input.id)
+        : undefined;
+      if (existing) {
+        existing.scope = scope;
+        existing.project_id = projectId;
+        existing.title = (input.title ?? "").trim() || existing.title;
+        existing.category = input.category ?? existing.category;
+        existing.tags_json = input.tags_json ?? existing.tags_json;
+        existing.summary = input.summary ?? existing.summary;
+        existing.key_points_json =
+          input.key_points_json ?? existing.key_points_json;
+        existing.excerpts_json = input.excerpts_json ?? existing.excerpts_json;
+        existing.body_md = input.body_md ?? existing.body_md;
+        existing.source_kind = sourceKind;
+        existing.source_url = safeSourceUrl;
+        existing.source_title = input.source_title ?? existing.source_title;
+        existing.credibility = safeCredibility;
+        existing.fetched_at = input.fetched_at ?? existing.fetched_at;
+        if (input.is_starred !== undefined) {
+          existing.is_starred = Boolean(input.is_starred);
+        }
+        existing.updated_at = ts;
+        existing.updated_hlc = makeHlc(ts);
+        return { ...existing } as T;
+      }
+
+      const created: ResearchNoteRecord = {
+        id: makeId("rn"),
+        project_id: projectId,
+        scope,
+        title: (input.title ?? "").trim() || "未命名资料",
+        category: input.category ?? "OTHER",
+        tags_json: input.tags_json ?? "[]",
+        summary: input.summary ?? "",
+        key_points_json: input.key_points_json ?? "[]",
+        excerpts_json: input.excerpts_json ?? "[]",
+        body_md: input.body_md ?? "",
+        source_kind: sourceKind,
+        source_url: safeSourceUrl,
+        source_title: input.source_title ?? null,
+        credibility: safeCredibility,
+        fetched_at: input.fetched_at ?? null,
+        is_starred: Boolean(input.is_starred),
+        deleted_at: null,
+        updated_hlc: makeHlc(ts),
+        created_at: ts,
+        updated_at: ts,
+      };
+      state.researchNotes.unshift(created);
+      return { ...created } as T;
+    }
+
+    case "soft_delete_research_note": {
+      const noteId = String(args.noteId ?? "");
+      const target = state.researchNotes.find((n) => n.id === noteId);
+      if (target) {
+        target.deleted_at = ts;
+        target.updated_at = ts;
+        target.updated_hlc = makeHlc(ts);
+      }
+      return undefined as T;
+    }
+
+    case "restore_research_note": {
+      const noteId = String(args.noteId ?? "");
+      const target = state.researchNotes.find((n) => n.id === noteId);
+      if (!target) throw new Error("未找到要恢复的资料卡");
+      target.deleted_at = null;
+      target.updated_at = ts;
+      target.updated_hlc = makeHlc(ts);
+      return { ...target } as T;
+    }
+
+    case "hard_delete_research_note": {
+      const noteId = String(args.noteId ?? "");
+      state.researchNotes = state.researchNotes.filter((n) => n.id !== noteId);
+      state.researchLinks = state.researchLinks.filter(
+        (l) => l.note_id !== noteId
+      );
+      return undefined as T;
+    }
+
+    case "list_trashed_research_notes": {
+      const projectId =
+        typeof args.projectId === "string" && args.projectId.trim()
+          ? args.projectId
+          : null;
+      const rows = state.researchNotes
+        .filter((n) => {
+          if (n.deleted_at === null) return false;
+          if (!projectId) return true;
+          return n.scope === "GLOBAL" || n.project_id === projectId;
+        })
+        .sort((a, b) => (b.deleted_at ?? 0) - (a.deleted_at ?? 0))
+        .map((n) => ({ ...n }));
+      return rows as T;
+    }
+
+    case "search_research_notes": {
+      const projectId =
+        typeof args.projectId === "string" && args.projectId.trim()
+          ? args.projectId
+          : null;
+      const rawQuery = String(args.query ?? "").trim().toLowerCase();
+      const category =
+        typeof args.category === "string" && args.category.trim()
+          ? args.category
+          : null;
+      const limit = Number(args.limit ?? 30);
+
+      const terms = rawQuery.split(/\s+/).filter(Boolean);
+      const hits: ResearchSearchHit[] = [];
+
+      for (const n of state.researchNotes) {
+        if (n.deleted_at !== null) continue;
+        if (n.scope === "BOOK" && (!projectId || n.project_id !== projectId)) {
+          continue;
+        }
+        if (category && n.category !== category) continue;
+
+        if (!rawQuery) {
+          hits.push({
+            note: { ...n },
+            rank: n.is_starred ? -10 : -1,
+            match_mode: "EXACT",
+          });
+          continue;
+        }
+
+        const titleL = n.title.toLowerCase();
+        const metaL = `${n.summary} ${n.tags_json} ${n.category}`.toLowerCase();
+        const bodyL = `${n.key_points_json} ${n.excerpts_json} ${n.body_md}`.toLowerCase();
+
+        let score = 0;
+        let matchedCount = 0;
+        for (const t of terms) {
+          let hitTerm = false;
+          if (titleL.includes(t)) {
+            score += 10;
+            hitTerm = true;
+          }
+          if (metaL.includes(t)) {
+            score += 5;
+            hitTerm = true;
+          }
+          if (bodyL.includes(t)) {
+            score += 1;
+            hitTerm = true;
+          }
+          if (hitTerm) matchedCount += 1;
+        }
+        if (matchedCount > 0) {
+          hits.push({
+            note: { ...n },
+            rank: -score,
+            match_mode: matchedCount === terms.length ? "EXACT" : "BROAD",
+          });
+        }
+      }
+
+      hits.sort((a, b) => a.rank - b.rank || b.note.updated_at - a.note.updated_at);
+      return hits.slice(0, limit) as T;
+    }
+
+    case "link_research_note": {
+      const input = (args.input ?? {}) as {
+        note_id: string;
+        project_id: string;
+        target_kind: "CHAPTER" | "BEAT" | "ENTITY";
+        target_id: string;
+        is_pinned?: boolean;
+        note?: string;
+      };
+      const existing = state.researchLinks.find(
+        (l) =>
+          l.note_id === input.note_id &&
+          l.target_kind === input.target_kind &&
+          l.target_id === input.target_id
+      );
+      if (existing) {
+        existing.is_pinned = Boolean(input.is_pinned);
+        existing.note = input.note ?? existing.note;
+        existing.updated_at = ts;
+        return { ...existing } as T;
+      }
+      const created: ResearchLinkRecord = {
+        id: makeId("rl"),
+        note_id: input.note_id,
+        project_id: input.project_id,
+        target_kind: input.target_kind,
+        target_id: input.target_id,
+        is_pinned: Boolean(input.is_pinned),
+        sort_order: state.researchLinks.length,
+        note: input.note ?? "",
+        created_at: ts,
+        updated_at: ts,
+      };
+      state.researchLinks.push(created);
+      return { ...created } as T;
+    }
+
+    case "unlink_research_note": {
+      const noteId = String(args.noteId ?? "");
+      const targetKind = String(args.targetKind ?? "");
+      const targetId = String(args.targetId ?? "");
+      state.researchLinks = state.researchLinks.filter(
+        (l) =>
+          !(
+            l.note_id === noteId &&
+            l.target_kind === targetKind &&
+            l.target_id === targetId
+          )
+      );
+      return undefined as T;
+    }
+
+    case "list_links_for_note": {
+      const noteId = String(args.noteId ?? "");
+      const rows = state.researchLinks
+        .filter((l) => l.note_id === noteId)
+        .map((l) => {
+          let targetTitle: string | null = null;
+          if (l.target_kind === "CHAPTER") {
+            const ch = state.chapters.find(
+              (c) => c.id === l.target_id && c.deleted_at === null
+            );
+            if (!ch) return null;
+            targetTitle = ch.title;
+          } else if (l.target_kind === "BEAT") {
+            const b = state.beats.find(
+              (x) => x.id === l.target_id && x.deleted_at === null
+            );
+            if (!b) return null;
+            targetTitle = b.title;
+          } else {
+            const e = state.entities.find(
+              (x) => x.id === l.target_id && x.deleted_at === null
+            );
+            if (!e) return null;
+            targetTitle = e.name;
+          }
+          return { ...l, target_title: targetTitle };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+      return rows as T;
+    }
+
+    case "list_notes_for_target": {
+      const projectId = String(args.projectId ?? "");
+      const targetKind = String(args.targetKind ?? "");
+      const targetId = String(args.targetId ?? "");
+      const links = state.researchLinks
+        .filter(
+          (l) =>
+            l.project_id === projectId &&
+            l.target_kind === targetKind &&
+            l.target_id === targetId
+        )
+        .sort(
+          (a, b) =>
+            Number(b.is_pinned) - Number(a.is_pinned) ||
+            a.sort_order - b.sort_order
+        );
+      const out: LinkedResearchNoteRecord[] = [];
+      for (const link of links) {
+        const note = state.researchNotes.find(
+          (n) => n.id === link.note_id && n.deleted_at === null
+        );
+        if (note) {
+          out.push({
+            link: { ...link },
+            note: { ...note },
+            pin_source: link.is_pinned ? targetKind : "LINKED",
+          });
+        }
+      }
+      return out as T;
+    }
+
+    case "list_pinned_research_for_beat": {
+      const projectId = String(args.projectId ?? "");
+      const chapterId =
+        typeof args.chapterId === "string" ? args.chapterId : null;
+      const beatId = String(args.beatId ?? "");
+      const seen = new Set<string>();
+      const ordered: LinkedResearchNoteRecord[] = [];
+
+      const pushFrom = (kind: "BEAT" | "CHAPTER", tid: string) => {
+        const links = state.researchLinks
+          .filter(
+            (l) =>
+              l.project_id === projectId &&
+              l.target_kind === kind &&
+              l.target_id === tid &&
+              l.is_pinned
+          )
+          .sort((a, b) => a.sort_order - b.sort_order);
+        for (const link of links) {
+          if (seen.has(link.note_id)) continue;
+          const note = state.researchNotes.find(
+            (n) => n.id === link.note_id && n.deleted_at === null
+          );
+          if (note) {
+            seen.add(note.id);
+            ordered.push({
+              link: { ...link },
+              note: { ...note },
+              pin_source: kind,
+            });
+          }
+        }
+      };
+
+      pushFrom("BEAT", beatId);
+      if (chapterId) pushFrom("CHAPTER", chapterId);
+      return ordered as T;
+    }
+
+    case "promote_research_to_entity": {
+      const noteId = String(args.noteId ?? "");
+      const projectId = String(args.projectId ?? "");
+      const entityType = String(args.entityType ?? "OTHER");
+      const note = state.researchNotes.find(
+        (n) => n.id === noteId && n.deleted_at === null
+      );
+      if (!note) throw new Error("未找到要转化的资料卡");
+      const entity: EntityRecord = {
+        id: makeId("ent"),
+        project_id: projectId,
+        entity_type: entityType,
+        name: note.title,
+        aliases_json: "[]",
+        summary: note.summary || note.body_md.slice(0, 200),
+        base_attrs_json: JSON.stringify(
+          note.source_url ? { 参考来源: note.source_url } : {}
+        ),
+        tags_json: note.tags_json,
+        deleted_at: null,
+        updated_hlc: makeHlc(ts),
+        created_at: ts,
+        updated_at: ts,
+      };
+      state.entities.push(entity);
+      state.researchLinks.push({
+        id: makeId("rl"),
+        note_id: note.id,
+        project_id: projectId,
+        target_kind: "ENTITY",
+        target_id: entity.id,
+        is_pinned: false,
+        sort_order: state.researchLinks.length,
+        note: "由资料卡转化",
+        created_at: ts,
+        updated_at: ts,
+      });
+      return { ...entity } as T;
+    }
+
+    case "search_public_reference": {
+      state.researchCancelRequested = false;
+      const query = String(args.query ?? "").trim();
+      await new Promise((r) => setTimeout(r, 320));
+      if (state.researchCancelRequested) {
+        throw new Error("已取消查询");
+      }
+      if (!query) return [] as T;
+      const encoded = encodeURIComponent(query);
+      const hits: PublicRefHit[] = [
+        {
+          title: query,
+          snippet: `关于「${query}」的公开百科词条概述（预览模拟数据，桌面端将实时查询中文维基百科）。`,
+          url: `https://zh.wikipedia.org/wiki/${encoded}`,
+          source_domain: "zh.wikipedia.org",
+          source_name: "维基百科",
+        },
+        {
+          title: `${query}（历史与制度）`,
+          snippet: `介绍「${query}」的相关背景沿革、核心规制与常见误区（预览模拟候选）。`,
+          url: `https://zh.wikipedia.org/w/index.php?search=${encoded}`,
+          source_domain: "zh.wikipedia.org",
+          source_name: "维基百科",
+        },
+      ];
+      return hits as T;
+    }
+
+    case "fetch_webpage_extract": {
+      state.researchCancelRequested = false;
+      const url = String(args.url ?? "").trim();
+      if (!/^https?:\/\//i.test(url)) {
+        throw new Error("仅支持访问公开的 http:// 或 https:// 网页链接");
+      }
+      await new Promise((r) => setTimeout(r, 420));
+      if (state.researchCancelRequested) {
+        throw new Error("已取消抓取");
+      }
+      let domain = "example.com";
+      try {
+        domain = new URL(url).hostname;
+      } catch {
+        throw new Error("网页链接格式不正确");
+      }
+      const res: WebExtractResult = {
+        url,
+        final_url: url,
+        domain,
+        title: `网页参考摘要（${domain}）`,
+        clean_text: `这是来自 ${domain} 的正文预览文本（当前为浏览器预览模拟环境）。在桌面端使用时，将自动安全抓取并清洗目标网页的真实正文内容。\n\n常见写作考据要点包括：核心名词定义、时代或行业运行逻辑、以及容易被忽略的感官细节。`,
+        fetched_at: ts,
+        truncated: false,
+      };
+      return res as T;
+    }
+
+    case "organize_research_with_ai": {
+      state.researchCancelRequested = false;
+      const input = (args.input ?? {}) as {
+        mode: "PASTED" | "WEB_FETCH" | "AI_DRAFT";
+        raw_text: string;
+        source_url?: string | null;
+        source_title?: string | null;
+        hint_topic?: string | null;
+      };
+      await new Promise((r) => setTimeout(r, 450));
+      if (state.researchCancelRequested) {
+        throw new Error("已取消整理");
+      }
+      const topic =
+        (input.hint_topic ?? "").trim() ||
+        (input.source_title ?? "").trim() ||
+        input.raw_text.trim().slice(0, 18) ||
+        "未命名主题";
+      const snippet = input.raw_text.trim().replace(/\s+/g, " ");
+      const isDraft = input.mode === "AI_DRAFT";
+      const draft: OrganizedResearchDraft = {
+        title: topic,
+        category: topic.includes("明") || topic.includes("史") ? "HISTORY" : "OTHER",
+        tags: isDraft ? ["待核实", "背景草稿"] : ["素材整理", "待确认"],
+        summary: isDraft
+          ? `关于「${topic}」的背景草稿：建议先核实核心年代、称谓与现实运行逻辑后再写入正文。`
+          : snippet.slice(0, 180) || `围绕「${topic}」整理的参考要点。`,
+        key_points: [
+          `核心概念：明确「${topic}」在当前故事时代背景下的准确位置。`,
+          "冲突张力：提炼该机制对人物行动形成的真实限制与代价。",
+          "细节锚点：挑选 1–2 个可感知的器物、声音或气味细节用于场景落地。",
+        ],
+        excerpts:
+          !isDraft && snippet.length >= 10
+            ? [
+                {
+                  quote: snippet.slice(0, 60),
+                  note: "来自原文摘录，可按需核对引用。",
+                },
+              ]
+            : [],
+        source_kind: input.mode,
+        source_url: isDraft ? null : (input.source_url ?? null),
+        source_title: isDraft ? null : (input.source_title ?? null),
+        credibility: isDraft
+          ? "AI_DRAFT"
+          : input.mode === "WEB_FETCH"
+            ? "VERIFIED"
+            : "NOTE",
+        usage: {
+          input_tokens: Math.max(80, snippet.length),
+          output_tokens: 180,
+          cached_tokens: null,
+        },
+      };
+      return draft as T;
+    }
+
+    case "cancel_research_task": {
+      state.researchCancelRequested = true;
+      return true as T;
     }
 
     default:

@@ -518,13 +518,17 @@ pub fn restore_project(db: &NovelDb, project_id: &str, now_ms: i64) -> Result<()
     Ok(())
 }
 
-pub fn hard_delete_project(db: &NovelDb, project_id: &str) -> Result<(), DbError> {
-    let deleted = db
-        .conn()
-        .execute("DELETE FROM projects WHERE id = ?1", params![project_id])?;
+pub fn hard_delete_project(db: &mut NovelDb, project_id: &str) -> Result<(), DbError> {
+    let tx = db.conn_mut().transaction()?;
+    tx.execute(
+        "DELETE FROM research_notes_fts WHERE project_id = ?1",
+        params![project_id],
+    )?;
+    let deleted = tx.execute("DELETE FROM projects WHERE id = ?1", params![project_id])?;
     if deleted == 0 {
         return Err(DbError::NotFound(project_id.to_string()));
     }
+    tx.commit()?;
     Ok(())
 }
 

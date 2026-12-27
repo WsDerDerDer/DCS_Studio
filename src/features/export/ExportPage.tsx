@@ -17,7 +17,9 @@ import {
   listChapters,
   listEntities,
   listForeshadowings,
+  listLinksForNote,
   listProjects,
+  listResearchNotes,
   saveTextFile,
 } from "../../services/ipc/workspace";
 import { useToastStore } from "../../stores/useToastStore";
@@ -318,14 +320,28 @@ export function ExportPage({ bookId, bookTitle }: ExportPageProps) {
   const handleBackupSnapshot = async () => {
     setBackingUp(true);
     try {
-      const [allNodes, allChapters, beatsList, entities, foreshadowings] =
-        await Promise.all([
-          listChapterNodes(bookId, false),
-          listChapters(bookId, false),
-          listAllProjectBeats(bookId),
-          listEntities(bookId),
-          listForeshadowings(bookId),
-        ]);
+      const [
+        allNodes,
+        allChapters,
+        beatsList,
+        entities,
+        foreshadowings,
+        researchNotes,
+      ] = await Promise.all([
+        listChapterNodes(bookId, false),
+        listChapters(bookId, false),
+        listAllProjectBeats(bookId),
+        listEntities(bookId),
+        listForeshadowings(bookId),
+        listResearchNotes({ projectId: bookId, limit: 500 }),
+      ]);
+      const linksNested = await Promise.all(
+        researchNotes.map((n) => listLinksForNote(n.id).catch(() => []))
+      );
+      const researchLinks = linksNested
+        .flat()
+        .filter((l) => l.project_id === bookId);
+
       const beatsMap: Record<string, BeatRecord[]> = {};
       for (const ch of allChapters) beatsMap[ch.id] = [];
       for (const beat of beatsList) {
@@ -334,7 +350,7 @@ export function ExportPage({ bookId, bookTitle }: ExportPageProps) {
       }
 
       const snapshot = {
-        formatVersion: "2.1",
+        formatVersion: "2.2",
         exportedAt: new Date().toISOString(),
         book: project ?? { id: bookId, title: resolvedTitle },
         structure: allNodes,
@@ -347,6 +363,8 @@ export function ExportPage({ bookId, bookTitle }: ExportPageProps) {
         })),
         entities,
         foreshadowings,
+        researchNotes,
+        researchLinks,
       };
 
       const stamp = new Date().toISOString().slice(0, 10);

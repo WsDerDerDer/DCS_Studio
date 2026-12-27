@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 export type SaveIndicatorState = "dirty" | "saving" | "saved" | "error";
 export type AiInvolvement = "minimal" | "balanced" | "active";
+export type InspectorTab = "ai" | "consistency" | "vault";
 
 interface WorkspaceState {
   activeProjectId: string | null;
@@ -10,6 +11,8 @@ interface WorkspaceState {
   sidebarCollapsed: boolean;
   zenMode: boolean;
   inspectorOpen: boolean;
+  inspectorTab: InspectorTab;
+  focusedVaultNoteId: string | null;
   saveStatus: SaveIndicatorState;
   hasAvailableUpdate: boolean;
   pasteAutoClean: boolean;
@@ -25,6 +28,9 @@ interface WorkspaceState {
   setZenMode: (value: boolean) => void;
   toggleInspector: () => void;
   setInspectorOpen: (value: boolean) => void;
+  setInspectorTab: (tab: InspectorTab) => void;
+  setFocusedVaultNoteId: (noteId: string | null) => void;
+  openVaultNoteInInspector: (noteId: string) => void;
   setSaveStatus: (status: SaveIndicatorState) => void;
   setHasAvailableUpdate: (available: boolean) => void;
   setPasteAutoClean: (enabled: boolean) => void;
@@ -67,6 +73,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   sidebarCollapsed: false,
   zenMode: false,
   inspectorOpen: false,
+  inspectorTab: "ai",
+  focusedVaultNoteId: null,
   saveStatus: "saved",
   hasAvailableUpdate: false,
   pasteAutoClean: readBoolPref("dcs-paste-clean", true),
@@ -82,6 +90,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   setZenMode: (zenMode) => set({ zenMode }),
   toggleInspector: () => set((s) => ({ inspectorOpen: !s.inspectorOpen })),
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
+  setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+  setFocusedVaultNoteId: (focusedVaultNoteId) => set({ focusedVaultNoteId }),
+  openVaultNoteInInspector: (noteId) =>
+    set({
+      inspectorOpen: true,
+      inspectorTab: "vault",
+      focusedVaultNoteId: noteId,
+    }),
   setSaveStatus: (saveStatus) => set({ saveStatus }),
   setHasAvailableUpdate: (hasAvailableUpdate) => set({ hasAvailableUpdate }),
   setPasteAutoClean: (pasteAutoClean) => {

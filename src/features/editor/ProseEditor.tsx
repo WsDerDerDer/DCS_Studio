@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
@@ -90,19 +97,27 @@ export interface ProseEditorProps {
   onSelectionChange?: (selection: EditorSelectionInfo | null) => void;
 }
 
-export function ProseEditor({
-  chapterId,
-  chapterTitle,
-  beats,
-  anchorBeatId,
-  contentRevision = 0,
-  onChapterTitleChange,
-  onBeatTextChange,
-  onUpdateBeatMeta,
-  onSplitBeat,
-  onMergeWithNext,
-  onSelectionChange,
-}: ProseEditorProps) {
+export interface ProseEditorHandle {
+  insertAtCursor: (text: string) => boolean;
+}
+
+export const ProseEditor = forwardRef<ProseEditorHandle, ProseEditorProps>(
+  function ProseEditor(
+    {
+      chapterId,
+      chapterTitle,
+      beats,
+      anchorBeatId,
+      contentRevision = 0,
+      onChapterTitleChange,
+      onBeatTextChange,
+      onUpdateBeatMeta,
+      onSplitBeat,
+      onMergeWithNext,
+      onSelectionChange,
+    },
+    ref
+  ) {
   const { typography } = useTheme();
   const { processPaste } = usePasteSanitizer();
   const historyRef = useRef(new BeatHistoryManager(100));
@@ -261,6 +276,18 @@ export function ProseEditor({
   );
 
   editorRef.current = editor;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      insertAtCursor(text: string): boolean {
+        const ed = editorRef.current;
+        if (!ed || !text) return false;
+        return ed.chain().focus().insertContent(text).run();
+      },
+    }),
+    []
+  );
 
   useEffect(() => {
     imeQueueRef.current = new ImeCommandQueue({
@@ -586,4 +613,5 @@ export function ProseEditor({
       </div>
     </div>
   );
-}
+  }
+);

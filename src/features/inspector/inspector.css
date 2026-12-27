@@ -557,3 +557,240 @@
   font-size: 12px;
   color: var(--text-tertiary);
 }
+
+/* --- Compact Tab Dot Badge --- */
+.dcs-inspector__tab-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.dcs-inspector__tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--text-secondary);
+}
+
+.dcs-inspector__tab-dot--amber {
+  background: var(--semantic-amber);
+}
+
+.dcs-inspector__tab-dot--green {
+  background: var(--semantic-green);
+}
+
+.dcs-inspector__tab-dot--muted {
+  background: var(--text-tertiary);
+}
+
+/* --- Vault Inspector Tab --- */
+.dcs-inspector__vault-search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dcs-inspector__vault-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dcs-inspector__vault-search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.dcs-inspector__vault-hint {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+}
+
+.dcs-inspector__vault-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dcs-inspector__vault-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.dcs-inspector__vault-item:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-default);
+}
+
+.dcs-inspector__vault-item.is-selected {
+  border-color: var(--border-strong);
+  background: var(--bg-active);
+}
+
+.dcs-inspector__vault-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dcs-inspector__vault-item-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.dcs-inspector__vault-item-summary {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dcs-inspector__vault-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+
+.dcs-inspector__vault-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.dcs-inspector__vault-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-card);
+}
+
+.dcs-inspector__vault-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dcs-inspector__vault-detail-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.dcs-inspector__vault-section-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+
+.dcs-inspector__vault-points {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.dcs-inspector__vault-excerpt {
+  padding: 7px 9px;
+  border-left: 2px solid var(--border-strong);
+  background: var(--bg-input);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.dcs-inspector__vault-excerpt-btn {
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.dcs-inspector__vault-excerpt-btn:hover {
+  color: var(--text-primary);
+}
+
+.dcs-inspector__vault-link {
+  font-size: 11px;
+  color: var(--text-secondary);
+  word-break: break-all;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dcs-inspector__vault-link:hover {
+  color: var(--text-primary);
+}
+
+.dcs-inspector__vault-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.dcs-inspector__vault-unpin {
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dcs-inspector__vault-unpin:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+

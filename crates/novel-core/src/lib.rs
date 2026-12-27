@@ -7,6 +7,7 @@ pub mod db;
 pub mod fts;
 pub mod linter;
 pub mod markdown;
+pub mod research_crud;
 pub mod scanner;
 pub mod snapshot;
 pub mod sync_meta;

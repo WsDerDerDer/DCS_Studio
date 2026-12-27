@@ -4,6 +4,7 @@ import { usePlatform } from "../design-system/hooks/usePlatform";
 import { listProjects } from "../services/ipc/workspace";
 import { useWorkspaceStore } from "../stores/useWorkspaceStore";
 import type { BookSection } from "./router";
+import "../features/vault/vault.css";
 
 export interface BookStudioLayoutProps {
   bookId: string;
@@ -14,7 +15,7 @@ export interface BookStudioLayoutProps {
   children: ReactNode;
 }
 
-type TopNavTab = "write" | "outline" | "bible" | "tracking";
+type TopNavTab = "write" | "outline" | "bible" | "vault" | "tracking";
 
 export function BookStudioLayout({
   bookId,
@@ -83,6 +84,7 @@ export function BookStudioLayout({
               { value: "write", label: "写作" },
               { value: "outline", label: "大纲板" },
               { value: "bible", label: "设定集" },
+              { value: "vault", label: "资料" },
               { value: "tracking", label: "伏笔" },
             ]}
           />

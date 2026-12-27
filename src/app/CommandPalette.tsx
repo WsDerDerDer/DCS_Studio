@@ -5,11 +5,13 @@ import {
   listChapters,
   listProjects,
   searchBeatsFts,
+  searchResearchNotes,
 } from "../services/ipc/workspace";
 import type {
   ChapterRecord,
   FtsSearchHit,
   ProjectRecord,
+  ResearchSearchHit,
 } from "../services/ipc/types";
 import { useToastStore } from "../stores/useToastStore";
 import { useWorkspaceStore } from "../stores/useWorkspaceStore";
@@ -27,11 +29,13 @@ interface PaletteItem {
 export function CommandPalette({
   open,
   activeBookId,
+  activeSection,
   onClose,
   onNavigate,
 }: {
   open: boolean;
   activeBookId: string | null;
+  activeSection?: string;
   onClose: () => void;
   onNavigate: (route: AppRoute) => void;
 }) {
@@ -41,6 +45,12 @@ export function CommandPalette({
   const toggleZenMode = useWorkspaceStore((s) => s.toggleZenMode);
   const setActiveChapter = useWorkspaceStore((s) => s.setActiveChapter);
   const setAnchorBeat = useWorkspaceStore((s) => s.setAnchorBeat);
+  const openVaultNoteInInspector = useWorkspaceStore(
+    (s) => s.openVaultNoteInInspector
+  );
+  const setFocusedVaultNoteId = useWorkspaceStore(
+    (s) => s.setFocusedVaultNoteId
+  );
 
   const [query, setQuery] = useState("");
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -49,6 +59,7 @@ export function CommandPalette({
     new Map()
   );
   const [hits, setHits] = useState<FtsSearchHit[]>([]);
+  const [researchHits, setResearchHits] = useState<ResearchSearchHit[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
@@ -94,12 +105,16 @@ export function CommandPalette({
     const trimmed = query.trim();
     if (!trimmed) {
       setHits([]);
+      setResearchHits([]);
       return;
     }
     const timer = setTimeout(() => {
       void searchBeatsFts(activeBookId ?? "", trimmed, 8)
         .then(setHits)
         .catch(() => setHits([]));
+      void searchResearchNotes(activeBookId, trimmed, null, 6)
+        .then(setResearchHits)
+        .catch(() => setResearchHits([]));
     }, 120);
     return () => clearTimeout(timer);
   }, [open, query, activeBookId]);
@@ -126,6 +141,46 @@ export function CommandPalette({
             setActiveChapter(hit.chapter_id);
             setAnchorBeat(hit.beat_id);
             onNavigate({ name: "book", bookId: targetBookId, section: "write" });
+          }
+          onClose();
+        },
+      });
+    }
+
+    const isWriteContext =
+      Boolean(activeBookId) &&
+      (activeSection === "write" ||
+        (typeof window !== "undefined" &&
+          window.location.pathname.endsWith("/write")));
+
+    for (const rh of researchHits) {
+      const note = rh.note;
+      const scopeLabel = note.scope === "GLOBAL" ? "通用" : "本书";
+      const sourceLabel =
+        note.source_kind === "AI_DRAFT"
+          ? "AI 草稿 · 建议核实"
+          : note.source_kind === "WEB_FETCH"
+            ? "网页来源"
+            : "手写笔记";
+      list.push({
+        id: `rn_${note.id}`,
+        group: "参考资料",
+        label: note.title,
+        sublabel: `${scopeLabel} · ${sourceLabel}${note.summary ? ` · ${note.summary.slice(0, 36)}` : ""}`,
+        onSelect: () => {
+          if (isWriteContext) {
+            openVaultNoteInInspector(note.id);
+          } else {
+            setFocusedVaultNoteId(note.id);
+            if (activeBookId) {
+              onNavigate({
+                name: "book",
+                bookId: activeBookId,
+                section: "vault",
+              });
+            } else {
+              onNavigate({ name: "vault" });
+            }
           }
           onClose();
         },
@@ -170,6 +225,19 @@ export function CommandPalette({
     }
 
     const actions: PaletteItem[] = [
+      {
+        id: "cmd_vault",
+        group: "快捷操作",
+        label: "打开资料库",
+        onSelect: () => {
+          if (activeBookId) {
+            onNavigate({ name: "book", bookId: activeBookId, section: "vault" });
+          } else {
+            onNavigate({ name: "vault" });
+          }
+          onClose();
+        },
+      },
       {
         id: "cmd_library",
         group: "快捷操作",
@@ -220,16 +288,20 @@ export function CommandPalette({
   }, [
     query,
     hits,
+    researchHits,
     chapterIndex,
     projects,
     activeChapters,
     activeBookId,
+    activeSection,
     theme,
     format,
     setTheme,
     toggleZenMode,
     setActiveChapter,
     setAnchorBeat,
+    openVaultNoteInInspector,
+    setFocusedVaultNoteId,
     onNavigate,
     onClose,
   ]);

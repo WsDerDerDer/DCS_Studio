@@ -15,6 +15,7 @@ import {
   listChapters,
   listEntities,
   listLintIssues,
+  listPinnedResearchForBeat,
   listReviewHunks,
   mergeBeat,
   recordDailyWordDelta,
@@ -40,6 +41,7 @@ import {
   type ModelEndpointConfig,
   type PolishDriftViolation,
   type ProviderProtocolFamily,
+  type ResearchNoteRecord,
   type ReviewHunkRecord,
   type SceneContinuity,
   type UsageSummary,
@@ -54,12 +56,12 @@ import {
 import {
   ProseEditor,
   type EditorSelectionInfo,
+  type ProseEditorHandle,
 } from "../editor/ProseEditor";
 import { useSilentAutosave } from "../editor/useSilentAutosave";
 import {
   RightInspectorDrawer,
   type AiQuickCommand,
-  type InspectorTab,
 } from "../inspector";
 import { RevisionHistoryModal } from "../revisions";
 import { ChapterTreeSidebar } from "./ChapterTreeSidebar";
@@ -180,12 +182,64 @@ function computeStreakDays(stats: readonly { stat_date: string; net_words_delta:
   return streak;
 }
 
+const MAX_RESEARCH_CARDS = 3;
+const MAX_RESEARCH_CARD_CHARS = 350;
+const MAX_RESEARCH_TOTAL_CHARS = 1000;
+
+function parseResearchKeyPoints(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is string => typeof item === "string" && item.trim().length > 0
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function buildResearchContextSnippet(
+  notes: readonly ResearchNoteRecord[]
+): string | undefined {
+  if (!notes || notes.length === 0) return undefined;
+  const blocks: string[] = [];
+  let totalLen = 0;
+
+  for (const note of notes.slice(0, MAX_RESEARCH_CARDS)) {
+    const lines: string[] = [`【${note.title.trim()}】`];
+    if (note.summary.trim()) {
+      lines.push(note.summary.trim());
+    }
+    const points = parseResearchKeyPoints(note.key_points_json);
+    for (const pt of points.slice(0, 4)) {
+      lines.push(`- ${pt.trim()}`);
+    }
+    let cardText = lines.join("\n").trim();
+    if (cardText.length > MAX_RESEARCH_CARD_CHARS) {
+      cardText = `${cardText.slice(0, MAX_RESEARCH_CARD_CHARS - 1)}…`;
+    }
+    const sepLen = blocks.length > 0 ? 2 : 0;
+    const remaining = MAX_RESEARCH_TOTAL_CHARS - totalLen - sepLen;
+    if (remaining <= 0) break;
+    if (cardText.length > remaining) {
+      cardText = remaining > 1 ? `${cardText.slice(0, remaining - 1)}…` : "";
+    }
+    if (!cardText) break;
+    blocks.push(cardText);
+    totalLen += sepLen + cardText.length;
+  }
+
+  return blocks.length > 0 ? blocks.join("\n\n") : undefined;
+}
+
 export function WritePage({ bookId }: { bookId: string }) {
   const { format } = usePlatform();
   const sidebarCollapsed = useWorkspaceStore((s) => s.sidebarCollapsed);
   const zenMode = useWorkspaceStore((s) => s.zenMode);
   const inspectorOpen = useWorkspaceStore((s) => s.inspectorOpen);
+  const inspectorTab = useWorkspaceStore((s) => s.inspectorTab);
   const setInspectorOpen = useWorkspaceStore((s) => s.setInspectorOpen);
+  const setInspectorTab = useWorkspaceStore((s) => s.setInspectorTab);
   const toggleInspector = useWorkspaceStore((s) => s.toggleInspector);
   const saveStatus = useWorkspaceStore((s) => s.saveStatus);
   const dailyWordGoal = useWorkspaceStore((s) => s.dailyWordGoal);
@@ -194,6 +248,8 @@ export function WritePage({ bookId }: { bookId: string }) {
   const setActiveChapter = useWorkspaceStore((s) => s.setActiveChapter);
   const setAnchorBeat = useWorkspaceStore((s) => s.setAnchorBeat);
   const pushToast = useToastStore((s) => s.pushToast);
+
+  const proseEditorRef = useRef<ProseEditorHandle | null>(null);
 
   const [chapters, setChapters] = useState<ChapterRecord[]>([]);
   const [beats, setBeats] = useState<BeatRecord[]>([]);
@@ -233,12 +289,14 @@ export function WritePage({ bookId }: { bookId: string }) {
   const [revLoading, setRevLoading] = useState(false);
 
   // Right inspector drawer state
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("ai");
   const [reviewHunks, setReviewHunks] = useState<ReviewHunkRecord[]>([]);
   const [hunksLoading, setHunksLoading] = useState(false);
   const [lintIssues, setLintIssues] = useState<LintIssueRecord[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(false);
   const [usageSummary, setUsageSummary] = useState<UsageSummary | null>(null);
+  const [pinnedResearchNotes, setPinnedResearchNotes] = useState<
+    ResearchNoteRecord[]
+  >([]);
   const [entityRecords, setEntityRecords] = useState<EntityRecord[]>([]);
   const [entityNames, setEntityNames] = useState<string[]>([]);
   const [aiConfigured, setAiConfigured] = useState<boolean>(() => !isTauriRuntime());
@@ -343,6 +401,26 @@ export function WritePage({ bookId }: { bookId: string }) {
     },
     [bookId, pushToast]
   );
+
+  const refreshPinnedResearch = useCallback(
+    async (chapterId: string | null, beatId: string | null) => {
+      if (!bookId || !beatId) {
+        setPinnedResearchNotes([]);
+        return;
+      }
+      try {
+        const pinned = await listPinnedResearchForBeat(bookId, chapterId, beatId);
+        setPinnedResearchNotes(pinned);
+      } catch {
+        setPinnedResearchNotes([]);
+      }
+    },
+    [bookId]
+  );
+
+  useEffect(() => {
+    void refreshPinnedResearch(activeChapterId, activeBeat?.id ?? null);
+  }, [activeChapterId, activeBeat?.id, refreshPinnedResearch]);
 
   const { scheduleChange, flushAll, retryFlush } = useSilentAutosave({
     onBeatSaved(beatId, newHash, wordCount) {
@@ -517,6 +595,7 @@ export function WritePage({ bookId }: { bookId: string }) {
             prev_transition_hook: null,
             same_branch_fallback_tail: null,
             target_words: 600,
+            research_context_text: buildResearchContextSnippet(pinnedResearchNotes),
           },
         };
       }
@@ -578,6 +657,7 @@ export function WritePage({ bookId }: { bookId: string }) {
       beats,
       entityRecords,
       entityNames,
+      pinnedResearchNotes,
     ]
   );
 
@@ -1094,6 +1174,7 @@ export function WritePage({ bookId }: { bookId: string }) {
               }}
             >
               <ProseEditor
+                ref={proseEditorRef}
                 chapterId={currentChapter.id}
                 chapterTitle={currentChapter.title}
                 beats={beats}
@@ -1202,6 +1283,16 @@ export function WritePage({ bookId }: { bookId: string }) {
             sceneTitleById={sceneTitleById}
             onJumpToBeat={(beatId) => setAnchorBeat(beatId)}
             onSuppressIssue={handleSuppressIssue}
+            bookId={bookId}
+            activeChapterId={activeChapterId}
+            activeBeatId={activeBeat?.id ?? null}
+            pinnedVaultCount={pinnedResearchNotes.length}
+            onInsertText={(text) =>
+              proseEditorRef.current?.insertAtCursor(text) ?? false
+            }
+            onPinnedVaultChange={() =>
+              refreshPinnedResearch(activeChapterId, activeBeat?.id ?? null)
+            }
           />
         ) : null}
       </div>

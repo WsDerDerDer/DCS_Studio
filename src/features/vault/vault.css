@@ -1,0 +1,429 @@
+/* ==========================================================================
+ * DCS Studio v2.2 — Research Vault (Apple Monochrome Minimalist)
+ * Strictly reuses tokens.css; zero electric blue, zero technical jargon.
+ * ========================================================================== */
+
+.dcs-vault {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.dcs-vault__body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Left Sidebar: Scope & Categories */
+.dcs-vault__nav {
+  width: 208px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px 10px;
+  background: var(--bg-sidebar);
+  backdrop-filter: var(--glass-blur);
+  border-right: 1px solid var(--border-subtle);
+  overflow-y: auto;
+}
+
+.dcs-vault__nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dcs-vault__nav-label {
+  padding: 0 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.dcs-vault__nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.dcs-vault__nav-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dcs-vault__nav-btn.is-active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.dcs-vault__nav-count {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Middle Pane: Search + Card List */
+.dcs-vault__list-pane {
+  width: 310px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.dcs-vault__search-bar {
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dcs-vault__search-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dcs-vault__cards {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dcs-vault__card {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: 11px 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.dcs-vault__card:hover {
+  background: var(--bg-hover);
+}
+
+.dcs-vault__card.is-selected {
+  background: var(--bg-card);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-cover);
+}
+
+.dcs-vault__card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dcs-vault__card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.dcs-vault__card-summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dcs-vault__card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.dcs-vault__source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.dcs-vault__dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.dcs-vault__dot--green {
+  background: var(--semantic-green);
+}
+
+.dcs-vault__dot--amber {
+  background: var(--semantic-amber);
+}
+
+.dcs-vault__dot--muted {
+  background: var(--text-tertiary);
+}
+
+.dcs-vault__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+/* Right Pane: Detail & Editor */
+.dcs-vault__detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--bg-canvas);
+}
+
+.dcs-vault__detail-inner {
+  max-width: 740px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dcs-vault__detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dcs-vault__draft-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--semantic-amber-soft);
+  border: 1px solid var(--semantic-amber-border);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.dcs-vault__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dcs-vault__field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.dcs-vault__title-input {
+  border: none;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 600;
+  padding: 4px 0;
+  outline: none;
+  width: 100%;
+}
+
+.dcs-vault__title-input:focus {
+  border-bottom-color: var(--border-strong);
+}
+
+.dcs-vault__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dcs-vault__textarea {
+  width: 100%;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 9px 11px;
+  resize: vertical;
+  outline: none;
+}
+
+.dcs-vault__textarea:focus {
+  border-color: var(--border-strong);
+  box-shadow: var(--focus-ring);
+}
+
+.dcs-vault__list-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dcs-vault__point-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dcs-vault__excerpt-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dcs-vault__empty {
+  flex: 1;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px;
+  text-align: center;
+  color: var(--text-tertiary);
+}
+
+.dcs-vault__footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.dcs-vault__danger-btn {
+  color: var(--semantic-red) !important;
+}
+
+/* AI Research Modal */
+.dcs-vault-modal {
+  max-width: 640px;
+  width: 92vw;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.dcs-vault-modal__body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dcs-vault-modal__progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.dcs-vault-modal__hit {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--bg-card);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dcs-vault-modal__hit.is-selected {
+  border-color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.dcs-vault-modal__footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Responsive narrow window (< 960px) */
+@media (max-width: 960px) {
+  .dcs-topbar .dcs-segmented__btn {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .dcs-vault__nav {
+    width: 164px;
+  }
+
+  .dcs-vault__list-pane {
+    width: 248px;
+  }
+
+  .dcs-vault__row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1200,5 +1200,195 @@ await test("Wave 2: ImportBookWizard supports GBK & prologue preservation; updat
   }
 });
 
+await test("v2.2 Vault: 18 research IPCs aligned 1:1 in workspace.ts & mockBackend.ts and BeatAssemblyInput includes research_context_text", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const ws = fs.readFileSync(path.join(srcRoot, "services/ipc/workspace.ts"), "utf8");
+  const mock = fs.readFileSync(path.join(srcRoot, "services/ipc/mockBackend.ts"), "utf8");
+  const types = fs.readFileSync(path.join(srcRoot, "services/ipc/types.ts"), "utf8");
+
+  const vaultIpcs = [
+    "list_research_notes",
+    "get_research_note",
+    "upsert_research_note",
+    "soft_delete_research_note",
+    "restore_research_note",
+    "hard_delete_research_note",
+    "list_trashed_research_notes",
+    "search_research_notes",
+    "link_research_note",
+    "unlink_research_note",
+    "list_links_for_note",
+    "list_notes_for_target",
+    "list_pinned_research_for_beat",
+    "promote_research_to_entity",
+    "fetch_webpage_extract",
+    "search_public_reference",
+    "organize_research_with_ai",
+    "cancel_research_task",
+  ];
+  assert.equal(vaultIpcs.length, 18);
+
+  for (const ipc of vaultIpcs) {
+    assert.ok(
+      ws.includes(`"${ipc}"`),
+      `workspace.ts must wrap IPC command: ${ipc}`
+    );
+    assert.ok(
+      mock.includes(`case "${ipc}"`),
+      `mockBackend.ts must handle IPC command: ${ipc}`
+    );
+  }
+
+  assert.ok(
+    /interface BeatAssemblyInput[\s\S]*?research_context_text\?:/.test(types),
+    "BeatAssemblyInput must declare optional research_context_text"
+  );
+});
+
+await test("v2.2 Vault: AppShell, router, and CommandPalette wire /vault, /books/:bookId/vault, and openVaultNoteInInspector", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const shell = fs.readFileSync(path.join(srcRoot, "app/AppShell.tsx"), "utf8");
+  const router = fs.readFileSync(path.join(srcRoot, "app/router.tsx"), "utf8");
+  const palette = fs.readFileSync(path.join(srcRoot, "app/CommandPalette.tsx"), "utf8");
+
+  assert.ok(router.includes('"/vault"'), "router.tsx must handle /vault");
+  assert.ok(
+    router.includes("vault|tracking|export"),
+    "router.tsx must parse /books/:bookId/vault"
+  );
+  assert.ok(shell.includes("VaultPage"), "AppShell must import and render VaultPage");
+  assert.ok(
+    shell.includes('onOpenVault={() => navigate({ name: "vault" })}'),
+    "AppShell must wire LibraryPage onOpenVault"
+  );
+  assert.ok(
+    shell.includes('route.name === "vault"'),
+    "AppShell must render global VaultPage on route.name === vault"
+  );
+  assert.ok(
+    shell.includes('route.section === "vault"'),
+    "AppShell must render book-scoped VaultPage on route.section === vault"
+  );
+  assert.ok(
+    shell.includes("activeSection={route.name === \"book\" ? route.section : undefined}"),
+    "AppShell must pass activeSection to CommandPalette"
+  );
+  assert.ok(
+    shell.includes('setInspectorTab("vault")'),
+    "AppShell must wire Cmd/Ctrl+Shift+R to open vault inspector tab"
+  );
+  assert.ok(
+    palette.includes("openVaultNoteInInspector"),
+    "CommandPalette must call openVaultNoteInInspector when in write context"
+  );
+});
+
+await test("v2.2 Vault: ProseEditor exposes insertAtCursor and WritePage injects capped research_context_text (<=1000 chars)", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const editor = fs.readFileSync(
+    path.join(srcRoot, "features/editor/ProseEditor.tsx"),
+    "utf8"
+  );
+  const writePage = fs.readFileSync(
+    path.join(srcRoot, "features/workspace/WritePage.tsx"),
+    "utf8"
+  );
+
+  assert.ok(
+    editor.includes("export interface ProseEditorHandle"),
+    "ProseEditor must export ProseEditorHandle"
+  );
+  assert.ok(
+    editor.includes("insertAtCursor(text: string): boolean"),
+    "ProseEditor must expose insertAtCursor via useImperativeHandle"
+  );
+  assert.ok(
+    editor.includes("chain().focus().insertContent(text).run()"),
+    "insertAtCursor must preserve TipTap undo stack via chain().focus().insertContent(text).run()"
+  );
+
+  assert.ok(
+    writePage.includes("proseEditorRef"),
+    "WritePage must mount proseEditorRef"
+  );
+  assert.ok(
+    writePage.includes("listPinnedResearchForBeat("),
+    "WritePage must load pinned research notes for the active beat/chapter"
+  );
+  assert.ok(
+    writePage.includes("research_context_text: buildResearchContextSnippet(pinnedResearchNotes)"),
+    "WritePage must inject research_context_text into BeatAssemblyInput"
+  );
+  assert.ok(
+    writePage.includes("MAX_RESEARCH_CARDS = 3") &&
+      writePage.includes("MAX_RESEARCH_CARD_CHARS = 350") &&
+      writePage.includes("MAX_RESEARCH_TOTAL_CHARS = 1000"),
+    "WritePage must enforce 3 cards, 350 chars/card, and 1,000 chars total cap"
+  );
+  assert.ok(
+    writePage.includes("onInsertText=") && writePage.includes("onPinnedVaultChange="),
+    "WritePage must wire onInsertText and onPinnedVaultChange to RightInspectorDrawer"
+  );
+});
+
+await test("v2.2 Vault: ExportPage uses snapshot v2.2 with researchNotes/researchLinks and DataTrashTab restores trashed notes", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const exp = fs.readFileSync(
+    path.join(srcRoot, "features/export/ExportPage.tsx"),
+    "utf8"
+  );
+  const trash = fs.readFileSync(
+    path.join(srcRoot, "features/settings/DataTrashTab.tsx"),
+    "utf8"
+  );
+
+  assert.ok(
+    exp.includes('"2.2"'),
+    "ExportPage snapshot version must be 2.2"
+  );
+  assert.ok(
+    exp.includes("researchNotes") && exp.includes("researchLinks"),
+    "ExportPage snapshot must include researchNotes and researchLinks"
+  );
+  assert.ok(
+    trash.includes("listTrashedResearchNotes") &&
+      trash.includes("restoreResearchNote"),
+    "DataTrashTab must support listing and restoring trashed research notes"
+  );
+});
+
+await test("v2.2 Vault: vault feature and VaultInspectorTab have zero electric blue and zero user-facing dev jargon", async () => {
+  const srcRoot = path.resolve(__testDir, "..", "src");
+  const filesToAudit = [
+    path.join(srcRoot, "features/vault/VaultPage.tsx"),
+    path.join(srcRoot, "features/vault/AiResearchModal.tsx"),
+    path.join(srcRoot, "features/vault/vault.css"),
+    path.join(srcRoot, "features/inspector/VaultInspectorTab.tsx"),
+    path.join(srcRoot, "features/inspector/inspector.css"),
+  ];
+
+  const electricBlueRe = /#(007AFF|2563EB|3B82F6)\b/i;
+  const jargonRe = /\b(FTS5|Bigram|SSOT|Token)\b/i;
+
+  for (const filePath of filesToAudit) {
+    const content = fs.readFileSync(filePath, "utf8");
+    assert.equal(
+      electricBlueRe.test(content),
+      false,
+      `${path.basename(filePath)} must not use electric blue hex colors`
+    );
+    if (!filePath.endsWith(".css")) {
+      const chineseQuoted = content.match(/["'`]([^"'`]*[\u4e00-\u9fa5][^"'`]*)["'`]/g) ?? [];
+      for (const s of chineseQuoted) {
+        assert.equal(
+          jargonRe.test(s),
+          false,
+          `${path.basename(filePath)} user-facing string must not expose dev jargon: ${s}`
+        );
+      }
+    }
+  }
+});
+
 console.log(`\nALL ${passed} FRONTEND UNIT TESTS PASSED.`);
 

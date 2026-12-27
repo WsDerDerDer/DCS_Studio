@@ -425,6 +425,7 @@ export interface BeatAssemblyInput {
   prev_transition_hook: string | null;
   same_branch_fallback_tail: string | null;
   target_words: number;
+  research_context_text?: string | null;
 }
 
 export interface BeatWriteOutcome {
@@ -497,4 +498,142 @@ export interface SavedFileResult {
   saved_path: string;
   bytes: number;
 }
+
+// =============================================================================
+// Phase 4 / v2.2 Wire DTOs (Research Vault)
+// =============================================================================
+
+export type ResearchScope = "GLOBAL" | "BOOK";
+
+export type ResearchSourceKind =
+  | "MANUAL"
+  | "PASTED"
+  | "WEB_FETCH"
+  | "AI_DRAFT";
+
+export type ResearchCredibility =
+  | "VERIFIED"
+  | "UNVERIFIED"
+  | "AI_DRAFT"
+  | "NOTE";
+
+export type ResearchLinkTargetKind = "CHAPTER" | "BEAT" | "ENTITY";
+
+export type ResearchCategory =
+  | "HISTORY"
+  | "SCIENCE"
+  | "MEDICINE"
+  | "MILITARY"
+  | "GEOGRAPHY"
+  | "CULTURE"
+  | "LAW"
+  | "SLANG"
+  | "OTHER";
+
+export interface ResearchExcerpt {
+  quote: string;
+  note: string;
+}
+
+export interface ResearchNoteRecord {
+  id: string;
+  project_id: string | null;
+  scope: ResearchScope;
+  title: string;
+  category: ResearchCategory | string;
+  tags_json: string;
+  summary: string;
+  key_points_json: string;
+  excerpts_json: string;
+  body_md: string;
+  source_kind: ResearchSourceKind;
+  source_url: string | null;
+  source_title: string | null;
+  credibility: ResearchCredibility;
+  fetched_at: number | null;
+  is_starred: boolean;
+  deleted_at: number | null;
+  updated_hlc: string;
+  created_at: number;
+  updated_at: number;
+  link_count?: number;
+}
+
+export interface UpsertResearchNoteInput {
+  id?: string | null;
+  project_id?: string | null;
+  scope: ResearchScope;
+  title: string;
+  category?: ResearchCategory | string;
+  tags_json?: string;
+  summary?: string;
+  key_points_json?: string;
+  excerpts_json?: string;
+  body_md?: string;
+  source_kind?: ResearchSourceKind;
+  source_url?: string | null;
+  source_title?: string | null;
+  credibility?: ResearchCredibility;
+  fetched_at?: number | null;
+  is_starred?: boolean;
+}
+
+export interface ResearchLinkRecord {
+  id: string;
+  note_id: string;
+  project_id: string;
+  target_kind: ResearchLinkTargetKind;
+  target_id: string;
+  is_pinned: boolean;
+  sort_order: number;
+  note: string;
+  created_at: number;
+  updated_at: number;
+  target_title?: string | null;
+}
+
+export interface LinkedResearchNoteRecord {
+  link: ResearchLinkRecord;
+  note: ResearchNoteRecord;
+  pin_source: string;
+}
+
+export interface ResearchSearchHit {
+  note: ResearchNoteRecord;
+  rank: number;
+  match_mode?: "EXACT" | "BROAD" | string;
+}
+
+export interface WebExtractResult {
+  url: string;
+  final_url: string;
+  domain: string;
+  title: string;
+  clean_text: string;
+  fetched_at: number;
+  truncated: boolean;
+}
+
+export interface PublicRefHit {
+  title: string;
+  snippet: string;
+  url: string;
+  source_domain: string;
+  source_name?: string;
+}
+
+export interface OrganizedResearchDraft {
+  title: string;
+  category: ResearchCategory | string;
+  tags: string[];
+  summary: string;
+  key_points: string[];
+  excerpts: ResearchExcerpt[];
+  source_kind: ResearchSourceKind;
+  source_url: string | null;
+  source_title: string | null;
+  credibility: ResearchCredibility;
+  usage?: UsageTelemetry;
+}
+
 

@@ -1,12 +1,14 @@
-import { useState } from "react";
-import { SegmentedControl, type SegmentedOption } from "../../design-system/components";
 import { usePlatform } from "../../design-system/hooks/usePlatform";
+import {
+  useWorkspaceStore,
+  type InspectorTab,
+} from "../../stores/useWorkspaceStore";
 import { AiAssistantTab } from "./AiAssistantTab";
 import { ConsistencyCheckTab } from "./ConsistencyCheckTab";
+import { VaultInspectorTab } from "./VaultInspectorTab";
 import type {
   AiQuickCommand,
   InspectorContextSummary,
-  InspectorTab,
   LintIssueRecord,
   ReviewHunkRecord,
   UsageSummary,
@@ -18,9 +20,9 @@ export interface RightInspectorDrawerProps {
   open: boolean;
   /** Called when the user clicks the close button. */
   onClose: () => void;
-  /** Controlled active tab; if omitted, managed internally. */
+  /** Optional controlled active tab; defaults to useWorkspaceStore.inspectorTab. */
   activeTab?: InspectorTab;
-  /** Called when the user switches between AI 助手 and 连贯性检查. */
+  /** Called when the user switches between AI / 核查 / 资料. */
   onTabChange?: (tab: InspectorTab) => void;
 
   // --- AI 助手 Tab ---
@@ -42,6 +44,14 @@ export interface RightInspectorDrawerProps {
   sceneTitleById?: Readonly<Record<string, string>>;
   onJumpToBeat?: (beatId: string) => void;
   onSuppressIssue?: (issueId: string) => void | Promise<void>;
+
+  // --- 资料速查 Tab ---
+  bookId?: string | null;
+  activeChapterId?: string | null;
+  activeBeatId?: string | null;
+  pinnedVaultCount?: number;
+  onInsertText?: (text: string) => boolean | void;
+  onPinnedVaultChange?: () => void | Promise<void>;
 }
 
 export function RightInspectorDrawer({
@@ -65,11 +75,18 @@ export function RightInspectorDrawer({
   sceneTitleById,
   onJumpToBeat,
   onSuppressIssue,
+  bookId = null,
+  activeChapterId = null,
+  activeBeatId = null,
+  pinnedVaultCount = 0,
+  onInsertText,
+  onPinnedVaultChange,
 }: RightInspectorDrawerProps) {
-  const [internalTab, setInternalTab] = useState<InspectorTab>("ai");
+  const storeTab = useWorkspaceStore((s) => s.inspectorTab);
+  const setStoreTab = useWorkspaceStore((s) => s.setInspectorTab);
   const { format } = usePlatform();
 
-  const currentTab = controlledTab ?? internalTab;
+  const currentTab: InspectorTab = controlledTab ?? storeTab;
   const shortcutLabel = format({ mod: true, key: "\\" });
 
   const openIssueCount = lintIssues.filter((i) => i.status === "OPEN").length;
@@ -77,37 +94,63 @@ export function RightInspectorDrawer({
     (h) => h.deleted_at === null && h.hunk_status === "STAGED"
   ).length;
 
-  const tabOptions: SegmentedOption<InspectorTab>[] = [
+  const tabOptions: {
+    value: InspectorTab;
+    label: string;
+    dotClass?: string;
+    dotAriaLabel?: string;
+  }[] = [
     {
       value: "ai",
-      label: pendingHunkCount > 0 ? `AI 助手 (${pendingHunkCount})` : "AI 助手",
+      label: "AI",
+      dotClass: pendingHunkCount > 0 ? "dcs-inspector__tab-dot" : undefined,
+      dotAriaLabel:
+        pendingHunkCount > 0 ? `有 ${pendingHunkCount} 条待处理建议` : undefined,
     },
     {
       value: "consistency",
-      label:
-        openIssueCount > 0 ? `连贯性检查 (${openIssueCount})` : "连贯性检查",
+      label: "核查",
+      dotClass:
+        openIssueCount > 0
+          ? "dcs-inspector__tab-dot dcs-inspector__tab-dot--amber"
+          : undefined,
+      dotAriaLabel:
+        openIssueCount > 0 ? `有 ${openIssueCount} 条待核查提醒` : undefined,
+    },
+    {
+      value: "vault",
+      label: "资料",
+      dotClass:
+        pinnedVaultCount > 0
+          ? "dcs-inspector__tab-dot dcs-inspector__tab-dot--green"
+          : undefined,
+      dotAriaLabel:
+        pinnedVaultCount > 0 ? `已钉选 ${pinnedVaultCount} 条资料` : undefined,
     },
   ];
 
   const handleTabChange = (next: InspectorTab) => {
-    if (controlledTab === undefined) {
-      setInternalTab(next);
-    }
+    setStoreTab(next);
     onTabChange?.(next);
   };
+
+  const drawerTitle =
+    currentTab === "ai"
+      ? "AI 助手"
+      : currentTab === "consistency"
+        ? "一致性核查"
+        : "资料速查";
 
   return (
     <aside
       className={`dcs-inspector ${open ? "" : "is-closed"}`}
-      aria-label="右侧协创与连贯性抽屉"
+      aria-label="右侧协创与资料速查抽屉"
       aria-hidden={!open}
     >
       <div className="dcs-inspector__inner">
         <header className="dcs-inspector__header">
           <div className="dcs-inspector__title-group">
-            <span className="dcs-inspector__title">
-              {currentTab === "ai" ? "AI 助手" : "连贯性检查"}
-            </span>
+            <span className="dcs-inspector__title">{drawerTitle}</span>
             <kbd className="dcs-inspector__kbd" title="展开或收起右侧抽屉">
               {shortcutLabel}
             </kbd>
@@ -124,12 +167,31 @@ export function RightInspectorDrawer({
         </header>
 
         <div className="dcs-inspector__tabs">
-          <SegmentedControl
-            options={tabOptions}
-            value={currentTab}
-            onChange={handleTabChange}
-            ariaLabel="右侧面板切换"
-          />
+          <div className="dcs-segmented" role="tablist" aria-label="右侧面板切换">
+            {tabOptions.map((opt) => {
+              const active = opt.value === currentTab;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`dcs-segmented__item ${active ? "is-active" : ""}`}
+                  onClick={() => handleTabChange(opt.value)}
+                >
+                  <span className="dcs-inspector__tab-label">
+                    <span>{opt.label}</span>
+                    {opt.dotClass ? (
+                      <span
+                        className={opt.dotClass}
+                        aria-label={opt.dotAriaLabel}
+                      />
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {currentTab === "ai" ? (
@@ -146,13 +208,21 @@ export function RightInspectorDrawer({
             onAcceptHunk={onAcceptHunk}
             onRejectHunk={onRejectHunk}
           />
-        ) : (
+        ) : currentTab === "consistency" ? (
           <ConsistencyCheckTab
             issues={lintIssues}
             isLoading={isLoadingIssues}
             sceneTitleById={sceneTitleById}
             onJumpToBeat={onJumpToBeat}
             onSuppressIssue={onSuppressIssue}
+          />
+        ) : (
+          <VaultInspectorTab
+            bookId={bookId}
+            activeChapterId={activeChapterId}
+            activeBeatId={activeBeatId}
+            onInsertText={onInsertText}
+            onPinnedVaultChange={onPinnedVaultChange}
           />
         )}
       </div>

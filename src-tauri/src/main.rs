@@ -4,6 +4,7 @@ mod keychain;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -22,10 +23,20 @@ use novel_agent::linter_b::{
 use novel_agent::orchestrator::{AgentOrchestrator, BeatWriteOutcome};
 use novel_agent::probe::{run_capability_probe as exec_capability_probe, ProbeResult};
 use novel_agent::providers::UsageTelemetry;
+use novel_agent::researcher::{
+    fetch_webpage_extract as exec_fetch_webpage_extract,
+    organize_research_with_ai as exec_organize_research_with_ai,
+    search_public_reference as exec_search_public_reference,
+    FetchedWebpage, OrganizeResearchInput, OrganizedResearchDraft, PublicReferenceItem,
+};
 use novel_agent::roles::ModelEndpointConfig;
 use novel_core::cold_start::import_legacy_manuscript_stage1;
 use novel_core::compiler::{CompiledStateEvent, StateChangePatch};
 use novel_core::crud::{EntityRecord, ForeshadowingRecord, MergeBeatResult, SplitBeatResult};
+use novel_core::research_crud::{
+    self, LinkResearchNoteInput, LinkedResearchNoteRecord, ResearchLinkDetailRecord,
+    ResearchLinkRecord, ResearchNoteRecord, ResearchSearchHit, UpsertResearchNoteInput,
+};
 use novel_core::workspace_crud::{
     self, BeatDraftRecord, BeatRevisionRecord, DailyWordStatRecord, LintIssueRecord,
     ReviewHunkRecord, UpsertEntityInput, UpsertForeshadowingInput, UsageSummary,
@@ -80,6 +91,7 @@ pub struct AppState {
     pub orchestrator: Arc<AgentOrchestrator>,
     pub secret_store: Arc<dyn SecretStore>,
     pub active_stream_cancel: Mutex<Option<tokio::sync::watch::Sender<bool>>>,
+    pub research_cancel_flag: Arc<AtomicBool>,
 }
 
 fn is_loopback_base_url(base_url: &str) -> bool {
@@ -741,8 +753,8 @@ fn restore_project(
 
 #[tauri::command]
 fn hard_delete_project(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    workspace_crud::hard_delete_project(&db, &project_id).map_err(|e| e.to_string())
+    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+    workspace_crud::hard_delete_project(&mut db, &project_id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1141,6 +1153,220 @@ fn export_project_text(
     .map_err(|e| e.to_string())
 }
 
+// =============================================================================
+// DCS v2.2 Research Vault Commands (18 new commands)
+// =============================================================================
+
+#[tauri::command]
+fn list_research_notes(
+    state: State<'_, AppState>,
+    project_id: Option<String>,
+    include_global: bool,
+    category: Option<String>,
+    tag: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<ResearchNoteRecord>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::list_research_notes(
+        &db,
+        project_id.as_deref(),
+        include_global,
+        category.as_deref(),
+        tag.as_deref(),
+        limit,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_research_note(
+    state: State<'_, AppState>,
+    note_id: String,
+) -> Result<Option<ResearchNoteRecord>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::get_research_note(&db, &note_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn upsert_research_note(
+    state: State<'_, AppState>,
+    input: UpsertResearchNoteInput,
+    now_ms: i64,
+) -> Result<ResearchNoteRecord, String> {
+    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::upsert_research_note(&mut db, &input, now_ms).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn soft_delete_research_note(
+    state: State<'_, AppState>,
+    note_id: String,
+    now_ms: i64,
+) -> Result<(), String> {
+    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::soft_delete_research_note(&mut db, &note_id, now_ms).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn restore_research_note(
+    state: State<'_, AppState>,
+    note_id: String,
+    now_ms: i64,
+) -> Result<ResearchNoteRecord, String> {
+    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::restore_research_note(&mut db, &note_id, now_ms).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn hard_delete_research_note(state: State<'_, AppState>, note_id: String) -> Result<(), String> {
+    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::hard_delete_research_note(&mut db, &note_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_trashed_research_notes(
+    state: State<'_, AppState>,
+    project_id: Option<String>,
+) -> Result<Vec<ResearchNoteRecord>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::list_trashed_research_notes(&db, project_id.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn search_research_notes(
+    state: State<'_, AppState>,
+    project_id: Option<String>,
+    query: String,
+    category: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<ResearchSearchHit>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::search_research_notes(
+        &db,
+        project_id.as_deref(),
+        &query,
+        category.as_deref(),
+        limit,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn link_research_note(
+    state: State<'_, AppState>,
+    input: LinkResearchNoteInput,
+    now_ms: i64,
+) -> Result<ResearchLinkRecord, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::link_research_note(&db, &input, now_ms).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn unlink_research_note(
+    state: State<'_, AppState>,
+    note_id: String,
+    target_kind: String,
+    target_id: String,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::unlink_research_note(&db, &note_id, &target_kind, &target_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_links_for_note(
+    state: State<'_, AppState>,
+    note_id: String,
+) -> Result<Vec<ResearchLinkDetailRecord>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::list_links_for_note(&db, &note_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_notes_for_target(
+    state: State<'_, AppState>,
+    project_id: String,
+    target_kind: String,
+    target_id: String,
+) -> Result<Vec<LinkedResearchNoteRecord>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::list_notes_for_target(&db, &project_id, &target_kind, &target_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_pinned_research_for_beat(
+    state: State<'_, AppState>,
+    project_id: String,
+    chapter_id: Option<String>,
+    beat_id: String,
+) -> Result<Vec<LinkedResearchNoteRecord>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::list_pinned_research_for_beat(&db, &project_id, chapter_id.as_deref(), &beat_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn promote_research_to_entity(
+    state: State<'_, AppState>,
+    note_id: String,
+    project_id: String,
+    entity_type: String,
+    now_ms: i64,
+) -> Result<EntityRecord, String> {
+    let mut db = state.db.lock().map_err(|e| e.to_string())?;
+    research_crud::promote_research_to_entity(&mut db, &note_id, &project_id, &entity_type, now_ms)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn fetch_webpage_extract(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<FetchedWebpage, String> {
+    let cancel_flag = Arc::clone(&state.research_cancel_flag);
+    cancel_flag.store(false, Ordering::SeqCst);
+    exec_fetch_webpage_extract(&url, &cancel_flag)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn search_public_reference(
+    state: State<'_, AppState>,
+    query: String,
+    lang: Option<String>,
+) -> Result<Vec<PublicReferenceItem>, String> {
+    let cancel_flag = Arc::clone(&state.research_cancel_flag);
+    cancel_flag.store(false, Ordering::SeqCst);
+    exec_search_public_reference(&query, lang.as_deref(), &cancel_flag)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn organize_research_with_ai(
+    state: State<'_, AppState>,
+    cfg: ModelEndpointConfig,
+    slot_id: String,
+    input: OrganizeResearchInput,
+) -> Result<OrganizedResearchDraft, String> {
+    let api_key = resolve_api_key_for_endpoint(&state.secret_store, &slot_id, &cfg.base_url)?;
+    let orchestrator = Arc::clone(&state.orchestrator);
+    let cancel_flag = Arc::clone(&state.research_cancel_flag);
+    cancel_flag.store(false, Ordering::SeqCst);
+    exec_organize_research_with_ai(orchestrator.gateway(), &cfg, &api_key, &input, &cancel_flag)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cancel_research_task(state: State<'_, AppState>) -> Result<bool, String> {
+    state.research_cancel_flag.store(true, Ordering::SeqCst);
+    Ok(true)
+}
+
 fn main() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
@@ -1173,6 +1399,7 @@ fn main() {
                 orchestrator: Arc::new(orchestrator),
                 secret_store,
                 active_stream_cancel: Mutex::new(None),
+                research_cancel_flag: Arc::new(AtomicBool::new(false)),
             });
             Ok(())
         })
@@ -1243,7 +1470,25 @@ fn main() {
             reject_review_hunk,
             list_lint_issues,
             get_usage_summary,
-            export_project_text
+            export_project_text,
+            list_research_notes,
+            get_research_note,
+            upsert_research_note,
+            soft_delete_research_note,
+            restore_research_note,
+            hard_delete_research_note,
+            list_trashed_research_notes,
+            search_research_notes,
+            link_research_note,
+            unlink_research_note,
+            list_links_for_note,
+            list_notes_for_target,
+            list_pinned_research_for_beat,
+            promote_research_to_entity,
+            fetch_webpage_extract,
+            search_public_reference,
+            organize_research_with_ai,
+            cancel_research_task
         ])
         .run(tauri::generate_context!())
         .expect("error while running DCS Studio");
